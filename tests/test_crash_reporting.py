@@ -24,7 +24,10 @@ COMPONENT_IDS = {
     "physics",
     "ai",
     "ui_keyboard",
+    "windows_cursor_input",
     "frame_cap",
+    "ui_cursor",
+    "windows_cursor",
     "dx8_vsync",
 }
 
@@ -304,6 +307,28 @@ class CrashReportingRuntimeTests(unittest.TestCase):
                 "version": manifest["components"][component_id]["version"],
             })
 
+    def test_selected_windows_cursor_report_uses_dynamic_config_and_component_hashes(self):
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes().replace(
+            b'uset m_sensitivity "0.500000"', b'uset m_sensitivity "0.25"',
+        ).replace(b"exec windows_cursor.cfg\r\n", b"")
+        config.write_bytes(original)
+        installed = self.run_setup("Custom", components=["config", "windows_cursor_input", "windows_cursor"])
+        self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
+        manifest = json.loads((self.package / "installer/payload/manifest.json").read_text(encoding="utf-8"))
+        self.assertNotEqual(sha256(config), manifest["payloads"]["data/config.cfg"])
+
+        components = self.report_components()
+
+        self.assertEqual(set(components), {"config", "windows_cursor_input", "windows_cursor"})
+        for component_id, component in components.items():
+            self.assertEqual(component, {
+                "id": component_id,
+                "status": "installed",
+                "version": manifest["components"][component_id]["version"],
+            })
+
     def test_missing_or_corrupt_payload_marks_component_partial_with_null_version(self):
         installed = self.run_setup("InstallAll")
         self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
@@ -380,7 +405,7 @@ class CrashReportingRuntimeTests(unittest.TestCase):
 
         add_entry(
             "game/sys/game.dll",
-            manifest["game_variants"]["0001"]["sha256"],
+            manifest["game_variants"]["00001"]["sha256"],
             existed=True,
             original_hash=sha256(self.game / "game/sys/game.dll"),
         )

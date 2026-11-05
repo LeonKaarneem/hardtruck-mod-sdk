@@ -22,7 +22,13 @@ class ReleaseDerivedVariantTests(unittest.TestCase):
         shutil.copytree(ROOT / "modpack", modpack)
         release_path = modpack / "release.json"
         release = json.loads(release_path.read_text(encoding="utf-8"))
+        release["mods"].remove("windows_cursor_input")
+        shutil.rmtree(modpack / "mods/windows_cursor_input")
         release["mods"].insert(-1, "third")
+        windows_cursor_path = modpack / "mods/windows_cursor/mod.json"
+        windows_cursor = json.loads(windows_cursor_path.read_text(encoding="utf-8"))
+        windows_cursor["requires"] = ["config"]
+        windows_cursor_path.write_text(json.dumps(windows_cursor, indent=2) + "\n", encoding="utf-8")
         release["game_variants"] = {
             f"{number:05b}": {
                 "file": f"game-{number:05b}.dll",
@@ -290,7 +296,7 @@ class ReleaseDerivedVariantTests(unittest.TestCase):
             value = json.loads(release_path.read_text(encoding="utf-8"))
             value["game_variants"] = {
                 name: value["game_variants"][name]
-                for name in ("0001", "0010", "0100")
+                for name in ("00001", "00010", "00100")
             }
             release_path.write_text(json.dumps(value), encoding="utf-8")
             camera_path = modpack / "mods/camera/mod.json"
@@ -306,10 +312,10 @@ class ReleaseDerivedVariantTests(unittest.TestCase):
                 variants = build_windows_release.build_game_variants(
                     build_windows_release.default_test_base_file(Path("game/sys/game.dll")),
                 )
-            self.assertEqual(list(variants), ["0001", "0010", "0100"])
+            self.assertEqual(list(variants), ["00001", "00010", "00100"])
 
             value["game_variants"] = {
-                "0110": {"file": "game-0110.dll", "components": ["physics", "ai"]}
+                "00110": {"file": "game-00110.dll", "components": ["physics", "ai"]}
             }
             release_path.write_text(json.dumps(value), encoding="utf-8")
             invalid = load_release(Path(temporary))

@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "sdk"))
 from htmod.migration import (
     MigrationError,
     apply_splices,
+    encode_catalog,
     generate_splices,
     load_catalog,
     normalize_to_pristine,
@@ -178,6 +179,40 @@ class SpliceTests(unittest.TestCase):
             with self.assertRaisesRegex(MigrationError, "size budget"):
                 load_catalog(path)
 
+    def test_compact_encoding_preserves_catalog_and_normalization_semantics(self):
+        pristine = b"pristine"
+        source = b"changed-source"
+        changes = generate_splices(source, pristine)
+        catalog = self.make_catalog(pristine, {digest(source): (source, changes)})
+        encoded = encode_catalog(catalog)
+        self.assertLess(encoded.count(b"\n"), 2)
+        self.assertNotIn(b": ", encoded)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "migrations.json"
+            path.write_bytes(encoded)
+            loaded = load_catalog(path)
+        self.assertEqual(loaded, catalog)
+        self.assertEqual(normalize_to_pristine(source, "game/sys/game.dll", loaded), pristine)
+
+    def test_compact_encoding_expands_long_runs_for_loaded_and_direct_normalization(self):
+        pristine = bytes(range(32)) + b"pristine"
+        source = bytes(range(32)) + b"changed-source" + bytes(4096)
+        catalog = self.make_catalog(pristine, {})
+        from htmod.migration import add_source
+        catalog, status, _ = add_source(catalog, "game/sys/game.dll", source, pristine)
+        self.assertEqual(status, "added")
+        encoded = encode_catalog(catalog)
+        self.assertIn(b"00~4096", encoded)
+        self.assertLess(len(encoded), 1000)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "migrations.json"
+            path.write_bytes(encoded)
+            loaded = load_catalog(path)
+        self.assertEqual(loaded, catalog)
+        self.assertEqual(normalize_to_pristine(source, "game/sys/game.dll", loaded), pristine)
+        direct = json.loads(encoded)
+        self.assertEqual(normalize_to_pristine(source, "game/sys/game.dll", direct), pristine)
+
     def make_catalog(self, pristine, sources):
         source_records = {}
         for source_hash, (source, changes) in sources.items():
@@ -203,6 +238,8 @@ class RealCatalogAndStagingTests(unittest.TestCase):
         from tests.legacy_variants import (
             FIXED_EYE_GAME_SHA256,
             LEGACY_GAME_SHA256,
+            RELEASE_030_UI_GAME_SHA256,
+            write_030_ui_variant,
             write_fixed_eye_variant,
             write_legacy_variant,
         )
@@ -227,6 +264,10 @@ class RealCatalogAndStagingTests(unittest.TestCase):
             path = root / f"fixed-eye-{name}.dll"
             write_fixed_eye_variant(cls.payload, name, path)
             cls.game_sources.append((f"fixed-eye-{name}", path.read_bytes()))
+        for name in RELEASE_030_UI_GAME_SHA256:
+            path = root / f"released-030-{name}.dll"
+            write_030_ui_variant(cls.payload, name, path)
+            cls.game_sources.append((f"released-030-{name}", path.read_bytes()))
         estonian_game, estonian_dx8 = estonian_binary_images(cls.payload)
         cls.game_sources.append(("estonian", estonian_game))
         cls.dx8_sources = (
@@ -237,6 +278,8 @@ class RealCatalogAndStagingTests(unittest.TestCase):
         cls.prism3d_sources = (
             ("stock", (cls.payload / "prism3d-stock.exe").read_bytes()),
             ("cap", (cls.payload / "prism3d-cap.exe").read_bytes()),
+            ("cursor", (cls.payload / "prism3d-cursor.exe").read_bytes()),
+            ("cap_cursor", (cls.payload / "prism3d-cap_cursor.exe").read_bytes()),
             ("estonian", estonian_prism3d_image(cls.payload)),
         )
         cls.catalog_path = ROOT / "modpack/migrations.json"
@@ -256,17 +299,18 @@ class RealCatalogAndStagingTests(unittest.TestCase):
         (self.game / "sys/dx8.dll").write_bytes(data)
 
     def expectations(self, name):
-        return {"game/sys/game.dll": self.golden["game_variants"][name]["sha256"]}
+        key = "0" + name if len(name) == 4 else name
+        return {"game/sys/game.dll": self.golden["game_variants"][key]["sha256"]}
 
     def test_catalog_is_compact_and_reconstructs_every_source_lineage(self):
         self.assertLessEqual(self.catalog_path.stat().st_size, 512 * 1024)
-        self.assertEqual(len(self.game_sources), 41)
+        self.assertEqual(len(self.game_sources), 65)
         self.assertEqual(len(self.dx8_sources), 3)
         catalog = load_catalog(self.catalog_path)
         unique_game_sources = {digest(data): data for _, data in self.game_sources}
         game = catalog["targets"]["game/sys/game.dll"]
         self.assertEqual(set(game["sources"]), set(unique_game_sources))
-        pristine = (self.payload / "game-0000.dll").read_bytes()
+        pristine = (self.payload / "game-00000.dll").read_bytes()
         for source_hash, source in unique_game_sources.items():
             with self.subTest(target="game", source=source_hash):
                 self.assertEqual(
@@ -348,11 +392,16 @@ class RealCatalogAndStagingTests(unittest.TestCase):
                         (self.payload / f"dx8-{expected_name}.dll").read_bytes(),
                     )
 
-    def test_every_prism3d_source_normalizes_with_and_without_cap(self):
+    def test_every_prism3d_source_normalizes_all_four_curated_states(self):
         from htmod.cli import stage
 
         for lineage, source in self.prism3d_sources:
-            for selected, expected_name in (([], "stock"), (["frame_cap"], "cap")):
+            for selected, expected_name in (
+                ([], "stock"),
+                (["frame_cap"], "cap"),
+                (["ui_cursor"], "cursor"),
+                (["frame_cap", "ui_cursor"], "cap_cursor"),
+            ):
                 with self.subTest(lineage=lineage, selected=selected):
                     (self.game / "prism3d.exe").write_bytes(source)
                     stage(
@@ -393,22 +442,22 @@ class RealCatalogAndStagingTests(unittest.TestCase):
         from htmod.cli import stage
 
         lineage, source = next((name, data) for name, data in self.game_sources if name == "legacy-0001")
-        self.assertNotEqual(source, (self.payload / "game-0000.dll").read_bytes())
+        self.assertNotEqual(source, (self.payload / "game-00000.dll").read_bytes())
         self.write_game_source(source)
         stage(self.release, self.game, self.output, self.catalog_path, [], self.expectations("0000"))
-        self.assertEqual((self.output / "game/sys/game.dll").read_bytes(), (self.payload / "game-0000.dll").read_bytes())
+        self.assertEqual((self.output / "game/sys/game.dll").read_bytes(), (self.payload / "game-00000.dll").read_bytes())
 
     def test_cli_stages_idempotently_and_leaves_input_unchanged(self):
         from htmod import cli
 
         source = self.game_sources[-1][1]
-        expected = self.golden["game_variants"]["1111"]["sha256"]
+        expected = self.golden["game_variants"]["11111"]["sha256"]
         self.write_game_source(source)
         arguments = [
             "--root", str(ROOT), "stage",
             "--game-dir", str(self.game), "--output-dir", str(self.output),
             "--migrations", str(self.catalog_path), "--mod", "camera", "--mod", "physics",
-            "--mod", "ai", "--mod", "ui_keyboard", "--mod", "config",
+            "--mod", "ai", "--mod", "ui_keyboard", "--mod", "windows_cursor_input", "--mod", "config",
             "--expect", f"game/sys/game.dll={expected}",
         ]
         self.assertEqual(cli.main(arguments), 0)
@@ -578,7 +627,7 @@ class RealCatalogAndStagingTests(unittest.TestCase):
         bundle = self.root / "frozen-bundle"
         shutil.copytree(ROOT / "modpack", bundle / "modpack")
         self.write_game_source(self.game_sources[0][1])
-        expected = self.golden["game_variants"]["0001"]["sha256"]
+        expected = self.golden["game_variants"]["00001"]["sha256"]
         with mock.patch.object(cli.sys, "frozen", True, create=True), \
                 mock.patch.object(cli.sys, "_MEIPASS", str(bundle), create=True), \
                 mock.patch.object(cli, "load_release", wraps=cli.load_release) as bundled_release:

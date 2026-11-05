@@ -35,16 +35,30 @@ class QuickSetupRendererTests(unittest.TestCase):
         self.assertIn(
             b"Enabled: configuration, camera, physics,<br>"
             b"handling, economy, driver, AI,<br>"
-            b"keyboard, frame cap, DX8 vsync",
+            b"keys, 60 FPS, mouse, Win, DX8",
             content,
         )
+        value = content.split(b'\t\tvalue:"', 1)[1].split(b'"\r\n', 1)[0]
+        enabled = value.split(b"<br>")[1:]
+        self.assertEqual(len(enabled), 3)
+        self.assertLessEqual(len(enabled[0]), 40)
+        self.assertLessEqual(max(map(len, enabled[1:])), 30)
         self.assertNotIn(b"Features depend on Setup choices", content)
+
+    def test_windows_cursor_implies_pause_input_but_independent_hook_has_compact_label(self):
+        combined = render_quick_setup(
+            self.template, ("config", "windows_cursor_input", "windows_cursor"),
+        )
+        self.assertIn(b"<br>Enabled: configuration, Win\"\r\n", combined)
+        self.assertNotIn(b"ESC", combined)
+        independent = render_quick_setup(self.template, ("windows_cursor_input",))
+        self.assertIn(b"<br>Enabled: ESC\"\r\n", independent)
 
     def test_config_and_keyboard_use_one_compact_line(self):
         content = render_quick_setup(self.template, ("ui_keyboard", "config"))
-        self.assertIn(b'value:"UNOFFICIAL MOD - Hard Truck Modern 0.3.0<br>', content)
-        self.assertIn(b"<br>Enabled: configuration, keyboard\"\r\n", content)
-        self.assertNotIn(b"<br>Enabled: configuration, keyboard<br>", content)
+        self.assertIn(b'value:"UNOFFICIAL MOD - Hard Truck Modern 0.3.1<br>', content)
+        self.assertIn(b"<br>Enabled: configuration, keys\"\r\n", content)
+        self.assertNotIn(b"<br>Enabled: configuration, keys<br>", content)
 
     def test_custom_selection_is_ordered_and_future_ids_have_safe_fallbacks(self):
         content = render_quick_setup(
@@ -78,8 +92,8 @@ class QuickSetupRendererTests(unittest.TestCase):
         content = render_quick_setup(self.template, ("config", "ui_keyboard"))
         self.assertEqual(content.count(b"\n"), content.count(b"\r\n"))
         expected_value = (
-            b"UNOFFICIAL MOD - Hard Truck Modern 0.3.0<br>"
-            b"Enabled: configuration, keyboard"
+            b"UNOFFICIAL MOD - Hard Truck Modern 0.3.1<br>"
+            b"Enabled: configuration, keys"
         )
         before, separator, after = self.template.partition(QUICK_SETUP_VALUE.encode("utf-8"))
         self.assertTrue(separator)
@@ -92,7 +106,7 @@ class QuickSetupRendererTests(unittest.TestCase):
     def test_materialization_uses_selected_membership(self):
         components = materialize_data_bytes(self.release, ("ui_keyboard", "config"))
         content = components["config"][QUICK_SETUP_DESTINATION]
-        self.assertIn(b"<br>Enabled: configuration, keyboard\"\r\n", content)
+        self.assertIn(b"<br>Enabled: configuration, keys\"\r\n", content)
         self.assertNotIn(b"camera", content.split(b"Enabled:", 1)[1])
 
 
@@ -121,7 +135,7 @@ class QuickSetupCliTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             rendered = output / QUICK_SETUP_DESTINATION
             content = rendered.read_bytes()
-            self.assertIn(b"<br>Enabled: configuration, keyboard\"\r\n", content)
+            self.assertIn(b"<br>Enabled: configuration, keys\"\r\n", content)
             digest = hashlib.sha256(content).hexdigest()
             self.assertEqual(result.stdout.strip(), f"{QUICK_SETUP_DESTINATION}: {digest}")
 

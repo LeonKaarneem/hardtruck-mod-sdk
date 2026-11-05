@@ -200,6 +200,21 @@ if [ "$(hash_file "$STAGING/game/sys/game.dll")" != "$INSTALL_GAME_HASH" ] || \
     echo "error: staged binary hash verification failed; no files were changed." >&2
     exit 1
 fi
+if ! wine "$PATCHER" render-config \
+    --game-dir "$(winepath -w "$GAME")" \
+    --output-dir "$(winepath -w "$STAGING")" \
+    "$@"; then
+    rm -rf "$STAGING"
+    echo "error: frozen config rendering failed; no files were changed." >&2
+    exit 1
+fi
+RENDERED_CONFIG=$STAGING/game/usr/config.cfg
+if [ ! -f "$RENDERED_CONFIG" ]; then
+    rm -rf "$STAGING"
+    echo "error: frozen config rendering did not produce config.cfg." >&2
+    exit 1
+fi
+RENDERED_CONFIG_HASH=$(hash_file "$RENDERED_CONFIG")
 if ! wine "$PATCHER" render-quick-setup \
     --output-dir "$(winepath -w "$STAGING")" \
     "$@"; then
@@ -345,6 +360,8 @@ while IFS="$TAB" read -r kind relative expected; do
             data_relative=${relative#data/}
             if [ "$relative" = "data/ui/cosetup.sc" ]; then
                 install_file "$QUICK_SETUP" "$GAME/game/usr/$data_relative" "game/usr/$data_relative" "$QUICK_SETUP_HASH"
+            elif [ "$relative" = "data/config.cfg" ]; then
+                install_file "$RENDERED_CONFIG" "$GAME/game/usr/$data_relative" "game/usr/$data_relative" "$RENDERED_CONFIG_HASH"
             else
                 install_file "$PAYLOAD/$relative" "$GAME/game/usr/$data_relative" "game/usr/$data_relative" "$expected"
             fi
@@ -361,6 +378,8 @@ while IFS="$TAB" read -r kind relative expected; do
             destination=$GAME/game/usr/${relative#data/}
             if [ "$relative" = "data/ui/cosetup.sc" ]; then
                 expected=$QUICK_SETUP_HASH
+            elif [ "$relative" = "data/config.cfg" ]; then
+                expected=$RENDERED_CONFIG_HASH
             fi
             ;;
         *) continue ;;

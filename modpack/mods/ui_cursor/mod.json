@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "ui_cursor",
+  "version": "0.3.1",
+  "kind": "binary",
+  "setup": {
+    "label": "Software cursor sensitivity",
+    "description": "Scale relative software-cursor movement with Controls mouse sensitivity",
+    "default": true
+  },
+  "requires": [],
+  "conflicts": [],
+  "new_profile": false,
+  "handler": "ui_cursor",
+  "target": "prism3d.exe",
+  "source_sha256": "5a8f94da924b05620e2a69daa09682dae3cab6b301ddc463b54f5750b514bddd"
+}

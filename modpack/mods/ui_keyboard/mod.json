@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "id": "ui_keyboard",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "kind": "binary",
   "setup": {
     "label": "Keyboard navigation",
-    "description": "Tab and Shift+Tab focus navigation in native menus",
+    "description": "Tab navigation; mouse 0.05-5.00 in 0.01 steps",
     "default": true
   },
   "requires": ["config"],

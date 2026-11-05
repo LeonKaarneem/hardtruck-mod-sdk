@@ -44,7 +44,11 @@ def build_game_variants(source):
         mod_id for mod_id, mod in release.mods.items()
         if mod.kind == "binary" and mod.target == "game/sys/game.dll"
     )
-    non_game_components = tuple(mod_id for mod_id in release.mods if mod_id not in game_components)
+    non_game_components = tuple(
+        mod_id for mod_id in release.mods
+        if mod_id not in game_components
+        and not any(required in game_components for required in release.mods[mod_id].requires)
+    )
     pristine = source.read_bytes()
     verify_pristine_images(release, {"game/sys/game.dll": pristine})
     game_mods = load_binary_mods(release, game_components)
@@ -106,22 +110,31 @@ def build_prism3d_payloads(source):
     release = load_release(PROJECT_ROOT)
     pristine = source.read_bytes()
     verify_pristine_images(release, {"prism3d.exe": pristine})
-    mod = load_binary_mods(release, ("frame_cap",))[0]
-    images = {"prism3d.exe": bytearray(pristine)}
-    runner = PatchRunner(images)
-    if runner.check([mod])[mod.id] != PatchState.ORIGINAL:
-        raise BuildError("prism3d stock payload failed original-state verification")
-    runner.apply([mod])
-    if runner.check([mod])[mod.id] != PatchState.PATCHED:
-        raise BuildError("prism3d cap payload failed patched-state verification")
-    cap_hash = hashlib.sha256(images["prism3d.exe"]).hexdigest()
-    runner.restore([mod])
-    if images["prism3d.exe"] != pristine:
-        raise BuildError("prism3d frame cap did not restore to pristine bytes")
-    return {
-        "stock": {"sha256": hashlib.sha256(pristine).hexdigest()},
-        "cap": {"sha256": cap_hash},
-    }
+    mods = load_binary_mods(release, ("frame_cap", "ui_cursor"))
+    selections = (
+        ("stock", ()),
+        ("cap", ("frame_cap",)),
+        ("cursor", ("ui_cursor",)),
+        ("cap_cursor", ("frame_cap", "ui_cursor")),
+    )
+    payloads = {}
+    for name, selected in selections:
+        images = {"prism3d.exe": bytearray(pristine)}
+        runner = PatchRunner(images)
+        selected_mods = [mod for mod in mods if mod.id in selected]
+        if selected_mods:
+            runner.apply(selected_mods)
+        states = runner.check(mods)
+        for mod in mods:
+            expected = PatchState.PATCHED if mod.id in selected else PatchState.ORIGINAL
+            if states[mod.id] != expected:
+                raise BuildError(f"prism3d {name} payload has unexpected {mod.id} state {states[mod.id].value}")
+        payloads[name] = {"sha256": hashlib.sha256(images["prism3d.exe"]).hexdigest()}
+        if selected_mods:
+            runner.restore(selected_mods)
+        if images["prism3d.exe"] != pristine:
+            raise BuildError(f"prism3d {name} payload did not restore to pristine bytes")
+    return payloads
 
 
 def validate_migration_catalog(catalog, release, game_dll, dx8_dll, game_variants, dx8, prism3d, prism3d_exe):
@@ -234,7 +247,7 @@ def build_shell_manifest(release, payload, game_variants, dx8, prism3d):
         raise BuildError("shell installer requires one curated all-game-components variant")
     add("install-game", "game/sys/game.dll", game_variants[install_all[0]]["sha256"])
     add("install-dx8", "sys/dx8.dll", dx8["vsync"]["sha256"])
-    add("install-prism3d", "prism3d.exe", prism3d["cap"]["sha256"])
+    add("install-prism3d", "prism3d.exe", prism3d["cap_cursor"]["sha256"])
     add("install-mods", "-", " ".join(tuple(release.mods)))
     add("stock-dx8", "sys/dx8.dll", dx8["stock"]["sha256"])
     add("stock-prism3d", "prism3d.exe", prism3d["stock"]["sha256"])
@@ -399,7 +412,7 @@ def build(args):
     print(
         f"Verified {len(variants)} distinct game variants, "
         f"{len(variants) * game_component_count} game checks, "
-        f"{len(variants)} restore cycles, 2 DX8 checks, and 2 prism3d checks"
+        f"{len(variants)} restore cycles, 2 DX8 checks, and 8 prism3d checks"
     )
 
 

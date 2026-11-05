@@ -1,7 +1,7 @@
 import re
 
 
-BINARY_HANDLERS = frozenset({"camera", "physics", "ai", "ui_keyboard", "dx8_vsync", "frame_cap"})
+BINARY_HANDLERS = frozenset({"camera", "physics", "ai", "ui_keyboard", "windows_cursor_input", "dx8_vsync", "frame_cap", "ui_cursor"})
 
 
 def strip_r_renderer(data):

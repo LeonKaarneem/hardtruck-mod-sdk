@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "id": "config",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "kind": "data",
   "setup": {
     "label": "Configuration",
-    "description": "Console, controls, display defaults, Quick Setup, and main-menu mod marker",
+    "description": "Console, controls, 0.5 mouse sensitivity default, Quick Setup, and main-menu mod marker",
     "default": true
   },
   "requires": [],

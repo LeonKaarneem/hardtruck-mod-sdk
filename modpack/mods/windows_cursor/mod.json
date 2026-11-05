@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "windows_cursor",
+  "version": "0.3.1",
+  "kind": "data",
+  "setup": {
+    "label": "Windows cursor",
+    "description": "Use Windows desktop pointer behavior for the in-game menu cursor",
+    "default": true
+  },
+  "requires": ["config", "windows_cursor_input"],
+  "conflicts": [],
+  "new_profile": false,
+  "files": [
+    {
+      "source": "windows_cursor.cfg",
+      "destination": "game/usr/windows_cursor.cfg"
+    }
+  ]
+}

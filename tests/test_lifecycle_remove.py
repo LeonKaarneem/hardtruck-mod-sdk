@@ -134,7 +134,7 @@ class SelectiveRemovalTests(ApplyFixture):
             self.release,
             game_variants={
                 name: self.release.game_variants[name]
-                for name in ("0000", "0011")
+                for name in ("00000", "00011")
             },
         )
         self.install_state(game="0011", data=())
@@ -169,7 +169,7 @@ class SelectiveRemovalTests(ApplyFixture):
         self.assertEqual(value["mode"], "selective")
         self.assertEqual(value["requested"], ["config", "camera"])
         self.assertFalse(value["no_op"])
-        self.assertEqual(value["binary_changes"][0]["variant"], "0010")
+        self.assertEqual(value["binary_changes"][0]["variant"], "00010")
         self.assertTrue(all(change["action"] == "delete" for change in value["data_changes"]))
         self.assertNotIn(str(self.game), json.dumps(value))
         self.assertEqual(self.tree_hashes(), before)

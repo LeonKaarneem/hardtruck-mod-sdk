@@ -13,9 +13,12 @@ QUICK_SETUP_LABELS = {
     "economy_def": "economy",
     "driver_def": "driver",
     "ai": "AI",
-    "ui_keyboard": "keyboard",
-    "frame_cap": "frame cap",
-    "dx8_vsync": "DX8 vsync",
+    "ui_keyboard": "keys",
+    "windows_cursor_input": "ESC",
+    "frame_cap": "60 FPS",
+    "ui_cursor": "mouse",
+    "windows_cursor": "Win",
+    "dx8_vsync": "DX8",
 }
 QUICK_SETUP_ORDER = tuple(QUICK_SETUP_LABELS)
 INFO_BLOCK = re.compile(
@@ -42,7 +45,11 @@ def enabled_lines(selected):
         if not isinstance(mod_id, str) or not ID_PATTERN.fullmatch(mod_id):
             raise PatchError(f"Quick Setup selection has unsafe mod ID {mod_id!r}")
     selected_set = set(selected)
-    ordered = [mod_id for mod_id in QUICK_SETUP_ORDER if mod_id in selected_set]
+    ordered = [
+        mod_id for mod_id in QUICK_SETUP_ORDER
+        if mod_id in selected_set
+        and not (mod_id == "windows_cursor_input" and "windows_cursor" in selected_set)
+    ]
     ordered.extend(mod_id for mod_id in selected if mod_id not in QUICK_SETUP_LABELS)
     labels = [component_label(mod_id) for mod_id in ordered]
     if not labels:
@@ -70,7 +77,7 @@ def render_quick_setup(template, selected):
     if GENERIC_TEXT not in value and DYNAMIC_TEXT not in value:
         raise PatchError("config ui/cosetup.sc information block has no replaceable text")
     header = value.split(b"<br>", 1)[0]
-    if header + b"<br>" != b"UNOFFICIAL MOD - Hard Truck Modern 0.3.0<br>":
+    if header + b"<br>" != b"UNOFFICIAL MOD - Hard Truck Modern 0.3.1<br>":
         raise PatchError("config ui/cosetup.sc information header is missing")
     dynamic = "<br>".join(enabled_lines(selected)).encode("ascii")
     replacement = match.group(1) + header + DYNAMIC_TEXT + dynamic.removeprefix(b"Enabled:") + match.group(3)

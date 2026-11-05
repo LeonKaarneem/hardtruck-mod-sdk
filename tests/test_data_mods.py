@@ -24,11 +24,11 @@ class GoldenDataTests(unittest.TestCase):
         )
         cls.release = load_release(ROOT)
 
-    def test_golden_covers_sixteen_variants_dx8_and_pristine_sources(self):
+    def test_golden_covers_32_variants_dx8_and_pristine_sources(self):
         variants = self.golden["game_variants"]
-        self.assertEqual(list(variants), [f"{n:04b}" for n in range(16)])
-        self.assertEqual(len({item["sha256"] for item in variants.values()}), 16)
-        self.assertEqual(variants["0000"]["sha256"], self.golden["pristine"]["game_dll"])
+        self.assertEqual(list(variants), [f"{n:05b}" for n in range(32)])
+        self.assertEqual(len({item["sha256"] for item in variants.values()}), 32)
+        self.assertEqual(variants["00000"]["sha256"], self.golden["pristine"]["game_dll"])
         self.assertEqual(self.golden["dx8"]["stock"], self.golden["pristine"]["dx8_dll"])
         self.assertNotEqual(self.golden["dx8"]["stock"], self.golden["dx8"]["vsync"])
         for name, expected in variants.items():
@@ -88,19 +88,20 @@ class GoldenDataTests(unittest.TestCase):
                 },
             )
 
-    def test_config_transform_removes_renderer_and_matches_legacy_line_endings(self):
+    def test_config_transform_preserves_lf_except_windows_cursor_exec_crlf(self):
         with tempfile.TemporaryDirectory() as temporary:
             payload = Path(temporary)
             materialize_data(self.release, payload)
             content = (payload / "data/config.cfg").read_bytes()
             self.assertNotIn(b"r_renderer", content.lower())
-            self.assertEqual(content.count(b"\r\n"), 0)
+            self.assertTrue(content.endswith(b"exec windows_cursor.cfg\r\n"))
+            self.assertEqual(content.count(b"\r\n"), 1)
             self.assertGreater(content.count(b"\n"), 0)
             source = self.release.mods["config"].source_path(
                 self.release.mods["config"].files[0]
             ).read_bytes()
             self.assertEqual(source.count(b"\n"), source.count(b"\r\n"))
-            self.assertEqual(content.count(b"\n"), source.count(b"\n") - 1)
+            self.assertEqual(content.count(b"\n"), source.count(b"\n"))
 
     def test_main_menu_marker_bytes_are_unchanged(self):
         marker = self.golden["marker"]

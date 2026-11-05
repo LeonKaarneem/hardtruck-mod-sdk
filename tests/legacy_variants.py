@@ -1,6 +1,9 @@
 import hashlib
 import json
 from pathlib import Path
+import struct
+
+from htmod.pe import PEImage
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,7 +35,17 @@ FIXED_EYE_GAME_SHA256 = {
     "1101": "6bd78d97e9bbf112581125d32bd1a93016b0359d127f670d8d89ab2cee230184",
     "1111": "cf421034c41ecf1c0b794117d4b97bcd7decfa32c573b0478e3cc2d54aaedd18",
 }
-CURRENT_ALL_COMPONENTS_SHA256 = "42fd32de8059823bc13361948cbc7edfb7da561b67e1968889bf5739434a81d2"
+RELEASE_030_UI_GAME_SHA256 = {
+    "1000": "c4d445c785f1dca932c40248606d8a5ff8a1b2c1a061426378c52bf39cbcf438",
+    "1001": "c40ae1d0cc9276181629c03065e357979f3da9bf2528ec6e04c4a8fafe35cbd6",
+    "1010": "a9cff2a548efd32b94cc447f6a58691abe208bf9bb8732cf66286780e1c98232",
+    "1011": "c644891a377ae7643916ec76387ed0d382e632f5152c26d69d88891546ce596c",
+    "1100": "b53c85e37cc700f8cccaaf3761b164384b4134d27421e7f9252a33bca39c811c",
+    "1101": "74196190a626192c805aeccb75fd5bfd5decc4f3c2c1405ab8a3d7b4fc1e3f17",
+    "1110": "0c44694c264b0074f963753413b6f52b2c328c273c36355b5f88175173bcbd79",
+    "1111": "42fd32de8059823bc13361948cbc7edfb7da561b67e1968889bf5739434a81d2",
+}
+CURRENT_ALL_COMPONENTS_SHA256 = "0f7d5cf88052aafbb9c51a940eee8cc09d548bf6c1e02194d4c3a56504b1436d"
 
 
 def apply_fixture(image, filename, replacement_field):
@@ -42,6 +55,19 @@ def apply_fixture(image, filename, replacement_field):
         current = bytes.fromhex(change["current_hex"])
         assert image[offset:offset + len(current)] == current
         image[offset:offset + len(current)] = bytes.fromhex(change[replacement_field])
+
+
+def restore_030_controls(image):
+    pe = PEImage.parse(image)
+    section = pe.section(".uitab")
+    scale = struct.pack("<I", pe.image_base + section.virtual_address + 0x50)
+    assert image[0x1EBF8:0x1EBFC] == struct.pack("<I", 500)
+    assert image[section.raw_offset + 0x50:section.raw_offset + 0x54] == struct.pack("<f", 100.0)
+    for offset in (0x1E2DC, 0x1EC6F):
+        assert image[offset:offset + 4] == scale
+        image[offset:offset + 4] = struct.pack("<I", 0x100AC3B4)
+    image[0x1EBF8:0x1EBFC] = struct.pack("<I", 50)
+    image[section.raw_offset + 0x50:section.raw_offset + 0x54] = bytes(4)
 
 
 def current_image(payload, name):
@@ -55,6 +81,8 @@ def current_image(payload, name):
 def write_fixed_eye_variant(payload, name, destination):
     image = bytearray(current_image(payload, name))
     apply_fixture(image, "fixed_eye_camera_delta.json", "fixed_eye_hex")
+    if int(name, 2) & 8:
+        restore_030_controls(image)
     assert hashlib.sha256(image).hexdigest() == FIXED_EYE_GAME_SHA256[name]
     Path(destination).write_bytes(image)
 
@@ -64,7 +92,18 @@ def write_legacy_variant(payload, name, destination):
     if int(name, 2) & 1:
         apply_fixture(image, "fixed_eye_camera_delta.json", "fixed_eye_hex")
         apply_fixture(image, "legacy_camera_delta.json", "legacy_hex")
+    if int(name, 2) & 8:
+        restore_030_controls(image)
     digest = hashlib.sha256(image).hexdigest()
     assert digest == LEGACY_GAME_SHA256[name]
+    Path(destination).write_bytes(image)
+    return digest
+
+
+def write_030_ui_variant(payload, name, destination):
+    image = bytearray(current_image(payload, name))
+    restore_030_controls(image)
+    digest = hashlib.sha256(image).hexdigest()
+    assert digest == RELEASE_030_UI_GAME_SHA256[name]
     Path(destination).write_bytes(image)
     return digest

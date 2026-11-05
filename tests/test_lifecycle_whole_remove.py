@@ -44,7 +44,7 @@ class WholeInstallRemovalTests(ApplyFixture):
             with self.subTest(source=name):
                 shutil.rmtree(self.game)
                 self.game.mkdir()
-                self.write_target("prism3d.exe", (self.payload / "prism3d-cap.exe").read_bytes())
+                self.write_target("prism3d.exe", (self.payload / "prism3d-cap_cursor.exe").read_bytes())
                 self.write_target("game/sys/game.dll", source)
                 self.write_target("sys/dx8.dll", self.dx8["stock"])
                 installed = self.service().apply(requested=("camera",), exact=True)
@@ -112,7 +112,7 @@ class WholeInstallRemovalTests(ApplyFixture):
         self.assertEqual(operations[1].status, "skipped_blocked")
 
     def test_no_backup_history_never_invents_baseline_or_deletes_unmanaged_files(self):
-        self.write_target("game/sys/game.dll", self.game_variants["1111"])
+        self.write_target("game/sys/game.dll", self.game_variants["11111"])
         self.write_target("sys/dx8.dll", b"unmanaged dx8")
         self.write_data(("config",))
         before = self.tree_hashes()
@@ -132,7 +132,7 @@ class WholeInstallRemovalTests(ApplyFixture):
             with self.subTest(format=format_name):
                 shutil.rmtree(self.game)
                 self.game.mkdir()
-                self.write_target("prism3d.exe", (self.payload / "prism3d-cap.exe").read_bytes())
+                self.write_target("prism3d.exe", (self.payload / "prism3d-cap_cursor.exe").read_bytes())
                 source = self.estonian_game if format_name == "json" else self.legacy
                 self.write_target("game/sys/game.dll", self.game_variants["0001"])
                 destination = "game/sys/game.dll"
@@ -178,7 +178,7 @@ class WholeInstallRemovalTests(ApplyFixture):
             with self.subTest(case=case):
                 shutil.rmtree(self.game)
                 self.game.mkdir()
-                self.write_target("prism3d.exe", (self.payload / "prism3d-cap.exe").read_bytes())
+                self.write_target("prism3d.exe", (self.payload / "prism3d-cap_cursor.exe").read_bytes())
                 self.write_target("game/sys/game.dll", self.game_variants["0001"])
                 destination = "game/sys/game.dll" if case != "disallowed" else "unmanaged.exe"
                 backup_path = f"files/{destination}" if case != "escaping" else "../escape.dll"

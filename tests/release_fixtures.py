@@ -21,6 +21,11 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
+class GameVariantImages(dict):
+    def __getitem__(self, name):
+        return super().__getitem__("0" + name if len(name) == 4 else name)
+
+
 @functools.lru_cache(maxsize=1)
 def current_binary_images():
     release = load_release(ROOT)
@@ -31,7 +36,7 @@ def current_binary_images():
         if mod.kind == "binary" and mod.target == "game/sys/game.dll"
     )
     game_mods = load_binary_mods(release, game_components)
-    game = {}
+    game = GameVariantImages()
     for name, variant in release.game_variants.items():
         selected = [mod for mod in game_mods if mod.id in variant.components]
         images = {"game/sys/game.dll": bytearray(game_source)}
@@ -49,10 +54,21 @@ def current_binary_images():
 def current_prism3d_images():
     release = load_release(ROOT)
     source = build_windows_release.default_test_base_file(Path("prism3d.exe")).read_bytes()
-    mod = load_binary_mods(release, ("frame_cap",))[0]
-    images = {"prism3d.exe": bytearray(source)}
-    PatchRunner(images).apply([mod])
-    return {"stock": source, "cap": bytes(images["prism3d.exe"])}
+    mods = load_binary_mods(release, ("frame_cap", "ui_cursor"))
+    selections = {
+        "stock": (),
+        "cap": ("frame_cap",),
+        "cursor": ("ui_cursor",),
+        "cap_cursor": ("frame_cap", "ui_cursor"),
+    }
+    images_by_name = {}
+    for name, selected in selections.items():
+        images = {"prism3d.exe": bytearray(source)}
+        chosen = [mod for mod in mods if mod.id in selected]
+        if chosen:
+            PatchRunner(images).apply(chosen)
+        images_by_name[name] = bytes(images["prism3d.exe"])
+    return images_by_name
 
 
 def write_current_payload(payload):

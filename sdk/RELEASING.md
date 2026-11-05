@@ -10,7 +10,7 @@ Player packages remain Python-free: users extract the ZIP and run `Setup.bat`, o
 | Pinned real binary fixtures | Provide canonical v1.2 `prism3d.exe`, `game/sys/game.dll`, and `sys/dx8.dll` under `test-base`, or set `HTMOD_TEST_BASE` to that root. These files are test inputs, never package content. |
 | Real frozen patcher | Set `HTMOD_TEST_PATCHER_EXE=/path/to/htmod.exe`. Real execution also needs Wine and `winepath` at the paths used by the tests. Shell installer tests use the same variable. |
 | PowerShell installer | Install PowerShell 7 and set `PWSH=/path/to/pwsh` when it is not on `PATH`. Runtime cases also need `HTMOD_TEST_PATCHER_EXE` or `HTMOD_RELEASE_ZIP`. |
-| Exact release ZIP | Set `HTMOD_RELEASE_ZIP=/path/to/HardTruckModern-0.3.0.zip`. PowerShell and shell tests fresh-extract and exercise that exact ZIP, including its bundled patcher. |
+| Exact release ZIP | Set `HTMOD_RELEASE_ZIP=/path/to/HardTruckModern-0.3.1.zip`. PowerShell and shell tests fresh-extract and exercise that exact ZIP, including its bundled patcher. |
 | Live Wine smokes | Use a disposable full game, a fresh dedicated Wine prefix, Wine with 32-bit application support, Xvfb, openbox, xdotool, scrot, and Python 3. Visual review is still required. |
 
 Run the standard suite from the repository root:
@@ -22,7 +22,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 Run an exact-ZIP suite with all available installer runtimes selected explicitly:
 
 ```sh
-PWSH=/path/to/pwsh HTMOD_RELEASE_ZIP=/path/to/HardTruckModern-0.3.0.zip \
+PWSH=/path/to/pwsh HTMOD_RELEASE_ZIP=/path/to/HardTruckModern-0.3.1.zip \
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 ```
 
@@ -54,7 +54,7 @@ The patcher build recreates its dedicated Wine prefix and installs hash-locked r
 
 Schema-3 output contains `htmod.exe`, `migrations.json`, data, and expected hashes, but no original or localized game executable or DLL payloads. Installers accept canonical v1.2 and official Estonian v1.2 sources. Estonian binaries normalize locally to canonical v1.2 before selected mods. Unknown binaries are refused.
 
-A custom `--migrations` catalog must contain exactly all three canonical targets, pristine lengths and hashes matching the build inputs, and every required current, released legacy, official Estonian, DX8, and prism3d stock/cap source state. Use the `migration-add` command in [AUTHORING.md](AUTHORING.md) to author individual source records without copying executables, DLLs, or full binary deltas.
+A custom `--migrations` catalog must contain exactly all three canonical targets, pristine lengths and hashes matching the build inputs, and every required current, released legacy, official Estonian, DX8, and prism3d stock/cap/cursor/cap_cursor source state. Use the `migration-add` command in [AUTHORING.md](AUTHORING.md) to author individual source records without copying executables, DLLs, or full binary deltas.
 
 6. Package the `HardTruckModern` directory, fresh-extract that exact ZIP, and run the complete suite against it. Check ZIP integrity and forbidden files, including `__pycache__`, Python bytecode, research, test prefixes, logs, saves, backups, and other non-release content. Never publish merely because an in-tree build or only the PowerShell suite passed.
 

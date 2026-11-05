@@ -9,6 +9,7 @@ import tempfile
 import time
 import uuid
 
+from .config import CONFIG_DESTINATION
 from .errors import PatchError
 from .lifecycle_history import creation_sequence, load_history, load_recovery_journal
 from .manifest import Selection
@@ -135,7 +136,9 @@ class Plan:
 
     @property
     def no_op(self):
-        return not self.data_changes and not self.binary_changes
+        return not self.binary_changes and all(
+            change.action == "skip_modified" for change in self.data_changes
+        )
 
     def to_dict(self):
         return {
@@ -206,7 +209,11 @@ def _current_states(release, target, pristine):
     )
     mods = load_binary_mods(release, mod_ids)
     if target == "game/sys/game.dll":
-        non_game = tuple(mod_id for mod_id in release.mods if mod_id not in mod_ids)
+        non_game = tuple(
+            mod_id for mod_id in release.mods
+            if mod_id not in mod_ids
+            and not any(required in mod_ids for required in release.mods[mod_id].requires)
+        )
         selections = []
         for name, variant in release.game_variants.items():
             Selection(variant.components + non_game).validate(release.mods)
@@ -216,7 +223,12 @@ def _current_states(release, target, pristine):
         for _, components in selections:
             Selection(components).validate(release.mods)
     elif target == "prism3d.exe":
-        selections = (("stock", ()), ("cap", ("frame_cap",)))
+        selections = (
+            ("stock", ()),
+            ("cap", ("frame_cap",)),
+            ("cursor", ("ui_cursor",)),
+            ("cap_cursor", ("frame_cap", "ui_cursor")),
+        )
         for _, components in selections:
             Selection(components).validate(release.mods)
     else:
@@ -273,7 +285,11 @@ def _inspect(release, game_dir, catalog, selected=None):
         targets.append(status)
         details[target] = {"status": status, "pristine": pristine, "current": current}
 
-    materialized = materialize_data_bytes(release)
+    existing_config = _read_regular(root, CONFIG_DESTINATION)
+    materialized = materialize_data_bytes(release, existing_config=existing_config)
+    unselected_config = materialize_data_bytes(
+        release, ("config",), existing_config=existing_config,
+    )
     inferred = []
     for target in targets:
         if target.state == "current":
@@ -285,14 +301,17 @@ def _inspect(release, game_dir, catalog, selected=None):
             record for record in mod.files
             if record.destination != QUICK_SETUP_DESTINATION
         ]
-        if records and all(
-            _read_regular(root, record.destination) == materialized[mod.id][record.destination]
+        candidates = [materialized]
+        if mod.id == "config":
+            candidates.append(unselected_config)
+        if records and any(all(
+            _read_regular(root, record.destination) == candidate[mod.id][record.destination]
             for record in records
-        ):
+        ) for candidate in candidates):
             inferred.append(mod.id)
     if selected is None:
         selected = resolve_selection(release, (), inferred)
-    materialized = materialize_data_bytes(release, selected)
+    materialized = materialize_data_bytes(release, selected, existing_config=existing_config)
     data_status = {}
     for mod in release.mods.values():
         if mod.kind != "data":
@@ -390,17 +409,41 @@ def build_plan(release, game_dir, catalog, requested, exact=False):
     component_by_id = {component.id: component for component in report.components}
 
     data_changes = []
+    root = _game_root(game_dir)
+    full_data = None
+    if exact:
+        full_data = materialize_data_bytes(
+            release,
+            existing_config=_read_regular(root, CONFIG_DESTINATION),
+        )
     for mod in release.mods.values():
-        if mod.kind != "data" or mod.id not in selected_set:
+        if mod.kind != "data":
             continue
         files = component_by_id[mod.id].files
         for record, status in zip(mod.files, files):
-            if status.state != "matching":
-                data_changes.append(PlannedDataChange(
-                    mod.id,
-                    record.destination,
-                    status.expected_sha256,
-                ))
+            if mod.id in selected_set:
+                if status.state != "matching":
+                    data_changes.append(PlannedDataChange(
+                        mod.id,
+                        record.destination,
+                        status.expected_sha256,
+                    ))
+                continue
+            if not exact:
+                continue
+            actual = _read_regular(root, record.destination)
+            if actual is None:
+                continue
+            recognized = (
+                status.state == "matching"
+                or actual == full_data[mod.id][record.destination]
+            )
+            data_changes.append(PlannedDataChange(
+                mod.id,
+                record.destination,
+                hashlib.sha256(actual).hexdigest() if recognized else status.expected_sha256,
+                "delete" if recognized else "skip_modified",
+            ))
 
     binary_changes = []
     for target, detail in details.items():
@@ -455,7 +498,7 @@ class RemovalPlan:
     @property
     def no_op(self):
         return not self.binary_changes and all(
-            change.action != "delete" for change in self.data_changes
+            change.action not in {"delete", "write"} for change in self.data_changes
         )
 
     @property
@@ -578,6 +621,7 @@ def build_history_removal_plan(release, game_dir, backup_root):
 
 
 def build_removal_plan(release, game_dir, catalog, requested, cascade_dependents=False):
+    root = _game_root(game_dir)
     requested = tuple(requested)
     if not requested:
         raise PatchError("selective removal requires at least one --mod")
@@ -640,6 +684,31 @@ def build_removal_plan(release, game_dir, catalog, requested, cascade_dependents
                 status.expected_sha256,
                 action,
             ))
+
+    if "windows_cursor" in removed and "config" in retained:
+        statuses = {
+            item.path: item for item in components["config"].files
+        }
+        if statuses[CONFIG_DESTINATION].state == "modified":
+            raise PatchError(
+                "selective windows_cursor removal requires an unmodified retained config.cfg"
+            )
+        current_config = _read_regular(root, CONFIG_DESTINATION)
+        retained_data = materialize_data_bytes(
+            release, retained, existing_config=current_config,
+        )
+        for destination in (CONFIG_DESTINATION, QUICK_SETUP_DESTINATION):
+            if statuses[destination].state != "matching":
+                continue
+            current = _read_regular(root, destination)
+            desired = retained_data["config"][destination]
+            if current != desired:
+                data_changes.append(PlannedDataChange(
+                    "config",
+                    destination,
+                    hashlib.sha256(desired).hexdigest(),
+                    "write",
+                ))
 
     binary_changes = []
     affected_targets = {
@@ -1299,9 +1368,14 @@ class Lifecycle:
 
         with tempfile.TemporaryDirectory(prefix="htmod-lifecycle-") as temporary:
             staging_root = Path(temporary)
-            materialized = materialize_data_bytes(self.release, plan.selected)
+            materialized = materialize_data_bytes(
+                self.release, plan.selected,
+                existing_config=incoming.get(CONFIG_DESTINATION),
+            )
             payloads = {}
             for change in plan.data_changes:
+                if change.action != "write":
+                    continue
                 data = materialized[change.component][change.path]
                 if hashlib.sha256(data).hexdigest() != change.expected_sha256:
                     raise PatchError(f"data payload SHA-256 mismatch for '{change.path}'")
@@ -1318,7 +1392,8 @@ class Lifecycle:
             with _transaction_lock(self.root, transaction_id):
                 for destination in destinations:
                     _validate_destination(self.root, destination)
-                    if _read_regular(self.root, destination) != incoming[destination]:
+                    current = _read_regular(self.root, destination)
+                    if current != incoming[destination]:
                         raise PatchError(f"destination '{destination}' changed before backup")
 
                 operations = []
@@ -1330,9 +1405,13 @@ class Lifecycle:
                         "component_ids": [change.component],
                         "existed": before is not None,
                         "before_sha256": None if before is None else hashlib.sha256(before).hexdigest(),
-                        "after_sha256": change.expected_sha256,
-                        "backup_path": None if before is None else f"files/{change.path}",
-                        "status": "prepared",
+                        "after_sha256": change.expected_sha256 if change.action == "write" else None,
+                        "backup_path": (
+                            f"files/{change.path}"
+                            if before is not None and change.action != "skip_modified"
+                            else None
+                        ),
+                        "status": "skipped_modified" if change.action == "skip_modified" else "prepared",
                     })
                 for change in plan.binary_changes:
                     before = incoming[change.target]
@@ -1363,20 +1442,18 @@ class Lifecycle:
                     journal_path = generation / "journal.json"
                     _write_journal(journal_path, journal)
                     for operation in operations:
-                        if operation["existed"]:
+                        if operation["status"] == "prepared" and operation["existed"]:
                             _write_backup(generation, operation, incoming[operation["destination"]])
                     journal["status"] = "in_progress"
                     _write_journal(journal_path, journal)
 
                     for operation in operations:
+                        if operation["status"] == "skipped_modified":
+                            continue
                         destination = operation["destination"]
                         if _read_regular(self.root, destination) != incoming[destination]:
                             raise PatchError(f"destination '{destination}' changed before replacement")
                         path = _validate_destination(self.root, destination, create=True)
-                        payload = payloads[destination]
-                        data = payload.read_bytes() if isinstance(payload, Path) else payload
-                        if hashlib.sha256(data).hexdigest() != operation["after_sha256"]:
-                            raise PatchError(f"payload SHA-256 mismatch for '{destination}'")
                         root_fd = None
                         parent_fd = None
                         staged = None
@@ -1390,21 +1467,52 @@ class Lifecycle:
                                     create=True,
                                 )
                                 _verify_parent_descriptor(path.parent, parent_fd)
-                            staged = _temporary_destination(path, data, parent_fd=parent_fd)
+                                if (
+                                    incoming[destination] is not None
+                                    and _read_at(parent_fd, path.name) != incoming[destination]
+                                ):
+                                    raise PatchError(
+                                        f"destination '{destination}' changed before replacement"
+                                    )
                             installed.append(operation)
                             operation["status"] = "in_progress"
                             _write_journal(journal_path, journal)
-                            _replace_destination(
-                                staged,
-                                path,
-                                root=self.root,
-                                relative=destination,
-                                expected=incoming[destination],
-                                parent_fd=parent_fd,
-                            )
-                            operation["status"] = "installed"
+                            if operation["action"] == "delete":
+                                if parent_fd is None:
+                                    _validate_destination(self.root, destination)
+                                    if path.read_bytes() != incoming[destination]:
+                                        raise PatchError(
+                                            f"destination '{destination}' changed before replacement"
+                                        )
+                                    path.unlink()
+                                else:
+                                    _verify_parent_descriptor(path.parent, parent_fd)
+                                    if _read_at(parent_fd, path.name) != incoming[destination]:
+                                        raise PatchError(
+                                            f"destination '{destination}' changed before replacement"
+                                        )
+                                    os.unlink(path.name, dir_fd=parent_fd)
+                                _fsync_directory(path.parent)
+                                if _read_regular(self.root, destination) is not None:
+                                    raise PatchError(f"post-removal verification failed for '{destination}'")
+                                operation["status"] = "removed"
+                            else:
+                                payload = payloads[destination]
+                                data = payload.read_bytes() if isinstance(payload, Path) else payload
+                                if hashlib.sha256(data).hexdigest() != operation["after_sha256"]:
+                                    raise PatchError(f"payload SHA-256 mismatch for '{destination}'")
+                                staged = _temporary_destination(path, data, parent_fd=parent_fd)
+                                _replace_destination(
+                                    staged,
+                                    path,
+                                    root=self.root,
+                                    relative=destination,
+                                    expected=incoming[destination],
+                                    parent_fd=parent_fd,
+                                )
+                                operation["status"] = "installed"
+                                _verify_write(path, operation["after_sha256"])
                             _write_journal(journal_path, journal)
-                            _verify_write(path, operation["after_sha256"])
                         finally:
                             if staged is not None:
                                 _discard_temporary(staged, parent_fd)
@@ -1457,16 +1565,21 @@ class Lifecycle:
                 raise PatchError(f"destination '{change.path}' changed before removal")
             if change.action == "missing" and current is not None:
                 raise PatchError(f"destination '{change.path}' changed before removal")
+            if change.action == "write" and (current is None or current_sha256 == change.expected_sha256):
+                raise PatchError(f"destination '{change.path}' changed before removal")
             operations.append({
                 "destination": change.path,
-                "action": "delete",
+                "action": "replace" if change.action == "write" else "delete",
                 "component_ids": [change.component],
                 "existed": current is not None,
                 "before_sha256": current_sha256,
-                "after_sha256": None,
-                "backup_path": f"files/{change.path}" if change.action == "delete" else None,
+                "after_sha256": change.expected_sha256 if change.action == "write" else None,
+                "backup_path": (
+                    f"files/{change.path}" if change.action in {"delete", "write"} else None
+                ),
                 "status": {
                     "delete": "prepared",
+                    "write": "prepared",
                     "skip_modified": "skipped_modified",
                     "missing": "missing",
                 }[change.action],
@@ -1526,7 +1639,10 @@ class Lifecycle:
                 status = "partial" if locked.partial else "no_op"
                 return Result(transaction_id, status, True, operations)
 
-        destinations = [change.path for change in plan.data_changes if change.action == "delete"]
+        destinations = [
+            change.path for change in plan.data_changes
+            if change.action in {"delete", "write"}
+        ]
         destinations.extend(change.target for change in plan.binary_changes)
         incoming = {}
         for destination in destinations:
@@ -1536,6 +1652,22 @@ class Lifecycle:
         with tempfile.TemporaryDirectory(prefix="htmod-lifecycle-remove-") as temporary:
             staging_root = Path(temporary)
             payloads = {}
+            if any(change.action == "write" for change in plan.data_changes):
+                retained_data = materialize_data_bytes(
+                    self.release,
+                    plan.retained,
+                    existing_config=incoming.get(CONFIG_DESTINATION),
+                )
+                for change in plan.data_changes:
+                    if change.action != "write":
+                        continue
+                    data = retained_data[change.component][change.path]
+                    if hashlib.sha256(data).hexdigest() != change.expected_sha256:
+                        raise PatchError(f"data payload SHA-256 mismatch for '{change.path}'")
+                    staged = staging_root / change.path
+                    staged.parent.mkdir(parents=True, exist_ok=True)
+                    staged.write_bytes(data)
+                    payloads[change.path] = staged
             for change in plan.binary_changes:
                 source = incoming[change.target]
                 if source is None or hashlib.sha256(source).hexdigest() != change.source_sha256:

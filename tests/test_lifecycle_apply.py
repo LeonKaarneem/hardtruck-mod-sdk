@@ -42,7 +42,7 @@ class ApplyFixture(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         self.game = self.root / "game dir"
         self.game.mkdir()
-        self.write_target("prism3d.exe", (self.payload / "prism3d-cap.exe").read_bytes())
+        self.write_target("prism3d.exe", (self.payload / "prism3d-cap_cursor.exe").read_bytes())
 
     def write_target(self, target, data):
         path = self.game / target
@@ -263,7 +263,7 @@ class LifecycleApplyTests(ApplyFixture):
             self.service(release=conflicted).apply(requested=("physics", "ai"), exact=True)
         uncurated = replace(
             self.release,
-            game_variants={"0000": self.release.game_variants["0000"]},
+            game_variants={"00000": self.release.game_variants["00000"]},
         )
         with self.assertRaisesRegex(PatchError, "curated|variant"):
             self.service(release=uncurated).apply(requested=("camera",), exact=True)
@@ -351,7 +351,7 @@ class LifecycleApplyTests(ApplyFixture):
         self.assertEqual(stderr.getvalue(), "")
         value = json.loads(stdout.getvalue())
         self.assertEqual(value["status"], "installed")
-        self.assertEqual(len(value["operations"]), 23)
+        self.assertEqual(len(value["operations"]), 24)
         installed_paths = {
             path for path in self.tree_hashes() if not path.startswith(".htmod/")
         }
@@ -361,7 +361,7 @@ class LifecycleApplyTests(ApplyFixture):
             for destination in files
         } | {"game/sys/game.dll", "sys/dx8.dll", "prism3d.exe"}
         self.assertEqual(installed_paths, expected_paths)
-        self.assertEqual((self.game / "prism3d.exe").read_bytes(), (self.payload / "prism3d-cap.exe").read_bytes())
+        self.assertEqual((self.game / "prism3d.exe").read_bytes(), (self.payload / "prism3d-cap_cursor.exe").read_bytes())
         self.assertTrue(all(
             component.state in {"matching", "installed"}
             for component in self.status().components

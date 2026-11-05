@@ -7,6 +7,7 @@ import re
 import sys
 import tempfile
 
+from .config import CONFIG_DESTINATION
 from .errors import PatchError
 from .lifecycle import Lifecycle, build_plan, inspect_status
 from .manifest import Selection, load_release
@@ -245,6 +246,31 @@ def stage(release, game_dir, output_dir, migrations, mod_ids, expectations):
     return {target: bytes(data) for target, data in images.items()}
 
 
+def render_config_output(release, output_dir, game_dir=None, mod_ids=()):
+    Selection(mod_ids).validate(release.mods)
+    selected = tuple(mod_id for mod_id in release.mods if mod_id in mod_ids)
+    existing = None
+    if game_dir is not None:
+        game_root = Path(game_dir).resolve(strict=True)
+        config = game_root / CONFIG_DESTINATION
+        if config.is_symlink():
+            raise PatchError(f"target '{CONFIG_DESTINATION}' is an unsafe symlink")
+        if config.exists():
+            existing = _input_file(game_root, CONFIG_DESTINATION).read_bytes()
+    content = materialize_data_bytes(
+        release, selected, existing_config=existing,
+    )["config"][CONFIG_DESTINATION]
+    output_root = Path(output_dir).absolute()
+    if output_root.exists() and (output_root.is_symlink() or not output_root.is_dir()):
+        raise PatchError(f"output directory is unsafe or not a directory: {output_root}")
+    output_root.mkdir(parents=True, exist_ok=True)
+    if output_root.is_symlink():
+        raise PatchError(f"output directory is an unsafe symlink: {output_root}")
+    images = {CONFIG_DESTINATION: content}
+    _atomic_outputs(output_root, images)
+    return images
+
+
 def render_quick_setup_output(release, output_dir, mod_ids):
     Selection(mod_ids).validate(release.mods)
     selected = tuple(mod_id for mod_id in release.mods if mod_id in mod_ids)
@@ -300,6 +326,10 @@ def parse_args(argv=None):
     subparser = subparsers.add_parser("recover", help="recover an interrupted lifecycle transaction")
     subparser.add_argument("--game-dir", type=Path, required=True)
     subparser.add_argument("--transaction-id")
+    subparser = subparsers.add_parser("render-config", help="render config with preserved mouse sensitivity")
+    subparser.add_argument("--game-dir", type=Path)
+    subparser.add_argument("--output-dir", type=Path, required=True)
+    subparser.add_argument("--mod", action="append", default=[], dest="mod_ids")
     subparser = subparsers.add_parser("render-quick-setup", help="render selected Quick Setup text")
     subparser.add_argument("--output-dir", type=Path, required=True)
     subparser.add_argument("--mod", action="append", default=[], dest="mod_ids")
@@ -369,6 +399,11 @@ def main(argv=None):
             raise PatchError("--mod is required without --migrations")
         if args.command == "apply" and (args.exact or args.all):
             raise PatchError("lifecycle apply options require --migrations")
+        if args.command == "render-config":
+            rendered = render_config_output(release, args.output_dir, args.game_dir, args.mod_ids)
+            for target, data in rendered.items():
+                print(f"{target}: {hashlib.sha256(data).hexdigest()}")
+            return 0
         if args.command == "render-quick-setup":
             rendered = render_quick_setup_output(release, args.output_dir, args.mod_ids)
             for target, data in rendered.items():

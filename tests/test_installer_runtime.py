@@ -14,6 +14,8 @@ from tests.legacy_variants import (
     CURRENT_ALL_COMPONENTS_SHA256,
     FIXED_EYE_GAME_SHA256,
     LEGACY_GAME_SHA256,
+    RELEASE_030_UI_GAME_SHA256,
+    write_030_ui_variant,
     write_fixed_eye_variant,
     write_legacy_variant,
 )
@@ -30,7 +32,10 @@ COMPONENT_IDS = [
     "physics",
     "ai",
     "ui_keyboard",
+    "windows_cursor_input",
     "frame_cap",
+    "ui_cursor",
+    "windows_cursor",
     "dx8_vsync",
 ]
 
@@ -147,7 +152,7 @@ exit 64
 
     def assert_stock(self, game):
         manifest = self.manifest(self.package)
-        self.assertEqual(sha256(Path(game) / "game/sys/game.dll"), manifest["game_variants"]["0000"]["sha256"])
+        self.assertEqual(sha256(Path(game) / "game/sys/game.dll"), manifest["game_variants"]["00000"]["sha256"])
         self.assertEqual(sha256(Path(game) / "sys/dx8.dll"), manifest["dx8"]["stock"]["sha256"])
         self.assertEqual(sha256(Path(game) / "prism3d.exe"), manifest["prism3d"]["stock"]["sha256"])
 
@@ -164,9 +169,9 @@ class InstallerMetadataRuntimeTests(InstallerCase):
         result = self.run_setup(self.package, self.game)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         manifest = self.manifest(self.package)
-        self.assertEqual(sha256(self.game / "game/sys/game.dll"), manifest["game_variants"]["1111"]["sha256"])
+        self.assertEqual(sha256(self.game / "game/sys/game.dll"), manifest["game_variants"]["11111"]["sha256"])
         self.assertEqual(sha256(self.game / "sys/dx8.dll"), manifest["dx8"]["vsync"]["sha256"])
-        self.assertEqual(sha256(self.game / "prism3d.exe"), manifest["prism3d"]["cap"]["sha256"])
+        self.assertEqual(sha256(self.game / "prism3d.exe"), manifest["prism3d"]["cap_cursor"]["sha256"])
         for component, files in manifest["data_components"].items():
             for payload in files:
                 self.assertEqual(
@@ -178,7 +183,7 @@ class InstallerMetadataRuntimeTests(InstallerCase):
         installation = json.loads(backups[0].read_text(encoding="utf-8"))
         self.assertEqual(installation["schema_version"], 1)
         self.assertEqual(installation["status"], "Installed")
-        self.assertEqual(len(installation["entries"]), 23)
+        self.assertEqual(len(installation["entries"]), 24)
 
         rerun = self.run_setup(self.package, self.game)
         self.assertEqual(rerun.returncode, 0, rerun.stdout + rerun.stderr)
@@ -194,7 +199,7 @@ class InstallerMetadataRuntimeTests(InstallerCase):
         result = self.run_setup(self.package, self.game, action="Custom", components=["config", "camera"])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         manifest = self.manifest(self.package)
-        self.assertEqual(sha256(self.game / "game/sys/game.dll"), manifest["game_variants"]["0001"]["sha256"])
+        self.assertEqual(sha256(self.game / "game/sys/game.dll"), manifest["game_variants"]["00001"]["sha256"])
         self.assertEqual(sha256(self.game / "sys/dx8.dll"), manifest["dx8"]["stock"]["sha256"])
         self.assertEqual(sha256(self.game / "prism3d.exe"), manifest["prism3d"]["stock"]["sha256"])
         quick_setup = self.game / "game/usr/ui/cosetup.sc"
@@ -211,15 +216,270 @@ class InstallerMetadataRuntimeTests(InstallerCase):
         self.assertEqual(entry["installed_sha256"], sha256(quick_setup))
         self.assertFalse((self.game / "game/usr/defs/truck_base.def").exists())
 
+    def test_cursor_states_upgrade_stock_and_released_cap_with_exact_restore(self):
+        from tests.release_fixtures import current_prism3d_images
+
+        images = current_prism3d_images()
+        for source_name in ("stock", "cap"):
+            for selected, expected_name in (
+                (["ui_cursor"], "cursor"),
+                (["frame_cap", "ui_cursor"], "cap_cursor"),
+            ):
+                with self.subTest(source=source_name, expected=expected_name):
+                    root = self.root / f"cursor-{source_name}-{expected_name}"
+                    root.mkdir()
+                    package = self.make_package(root)
+                    game = self.make_game(root)
+                    source = images[source_name]
+                    (game / "prism3d.exe").write_bytes(source)
+                    result = self.run_setup(package, game, action="Custom", components=selected)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual((game / "prism3d.exe").read_bytes(), images[expected_name])
+                    uninstall = self.run_setup(package, game, action="Uninstall")
+                    self.assertEqual(uninstall.returncode, 0, uninstall.stdout + uninstall.stderr)
+                    self.assertEqual((game / "prism3d.exe").read_bytes(), source)
+
+    def test_fresh_config_install_uses_half_sensitivity(self):
+        result = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = self.game / "game/usr/config.cfg"
+        self.assertIn(b'uset m_sensitivity "0.500000"', config.read_bytes())
+        self.assertNotIn(b"exec windows_cursor.cfg", config.read_bytes())
+        self.assertFalse((self.game / "game/usr/windows_cursor.cfg").exists())
+
+    def test_windows_cursor_selection_is_idempotent_and_uninstall_restores_exact_config(self):
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes().replace(
+            b'uset m_sensitivity "0.500000"', b'uset m_sensitivity "0.25"',
+        ).replace(b'uset s_music_volume "1.0"', b'uset s_music_volume "0.125"').replace(
+            b"exec windows_cursor.cfg\r\n", b"",
+        )
+        config.write_bytes(original)
+        selected = ["config", "windows_cursor_input", "windows_cursor"]
+
+        result = self.run_setup(self.package, self.game, action="Custom", components=selected)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        content = config.read_bytes()
+        self.assertEqual(content.count(b"exec windows_cursor.cfg\r\n"), 1)
+        self.assertNotIn(b"exec windows_cursor.cfg\n", content)
+        self.assertIn(b'uset m_sensitivity "0.250000"', content)
+        self.assertEqual(
+            (self.game / "game/usr/windows_cursor.cfg").read_bytes(),
+            b'uset i_grabpointer "0"\r\n',
+        )
+        installation = json.loads(self.backup_manifests(self.package)[0].read_text(encoding="utf-8"))
+        entry = next(item for item in installation["entries"] if item["destination"] == "game/usr/config.cfg")
+        self.assertEqual(entry["installed_sha256"], sha256(config))
+
+        rerun = self.run_setup(self.package, self.game, action="Custom", components=selected)
+        self.assertEqual(rerun.returncode, 0, rerun.stdout + rerun.stderr)
+        self.assertIn("Already correct", rerun.stdout)
+        self.assertEqual(config.read_bytes(), content)
+        uninstall = self.run_setup(self.package, self.game, action="Uninstall")
+        self.assertEqual(uninstall.returncode, 0, uninstall.stdout + uninstall.stderr)
+        self.assertEqual(config.read_bytes(), original)
+        self.assertFalse((self.game / "game/usr/windows_cursor.cfg").exists())
+
+    def test_windows_cursor_exact_deselection_removes_file_then_noops_and_uninstall_restores(self):
+        config = self.game / "game/usr/config.cfg"
+        component = self.game / "game/usr/windows_cursor.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes().replace(
+            b'uset m_sensitivity "0.500000"', b'uset m_sensitivity "0.25"',
+        ).replace(b"exec windows_cursor.cfg\r\n", b"")
+        config.write_bytes(original)
+
+        selected = self.run_setup(
+            self.package, self.game, action="Custom", components=["config", "windows_cursor_input", "windows_cursor"],
+        )
+        self.assertEqual(selected.returncode, 0, selected.stdout + selected.stderr)
+        selected_config = config.read_bytes()
+        self.assertEqual(selected_config.count(b"exec windows_cursor.cfg\r\n"), 1)
+        self.assertTrue(component.is_file())
+
+        deselected = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+        self.assertEqual(deselected.returncode, 0, deselected.stdout + deselected.stderr)
+        self.assertFalse(component.exists())
+        self.assertNotIn(b"exec windows_cursor.cfg", config.read_bytes())
+        self.assertIn(b'uset m_sensitivity "0.250000"', config.read_bytes())
+
+        rerun = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+        self.assertEqual(rerun.returncode, 0, rerun.stdout + rerun.stderr)
+        self.assertIn("Already correct", rerun.stdout)
+        self.assertFalse(component.exists())
+        self.assertNotIn(b"exec windows_cursor.cfg", config.read_bytes())
+        uninstall = self.run_setup(self.package, self.game, action="Uninstall")
+        self.assertEqual(uninstall.returncode, 0, uninstall.stdout + uninstall.stderr)
+        self.assertEqual(config.read_bytes(), original)
+        self.assertFalse(component.exists())
+
+    def test_windows_cursor_skip_modified_preserves_file_without_history_and_uninstall_restores(self):
+        config = self.game / "game/usr/config.cfg"
+        component = self.game / "game/usr/windows_cursor.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes().replace(
+            b'uset m_sensitivity "0.500000"', b'uset m_sensitivity "0.25"',
+        ).replace(b"exec windows_cursor.cfg\r\n", b"")
+        config.write_bytes(original)
+        selected = self.run_setup(
+            self.package, self.game, action="Custom", components=["config", "windows_cursor_input", "windows_cursor"],
+        )
+        self.assertEqual(selected.returncode, 0, selected.stdout + selected.stderr)
+        modified = b"user-modified cursor settings\r\n"
+        component.write_bytes(modified)
+
+        deselected = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+
+        self.assertEqual(deselected.returncode, 0, deselected.stdout + deselected.stderr)
+        self.assertIn("Preserving modified unselected data", deselected.stdout)
+        self.assertEqual(component.read_bytes(), modified)
+        self.assertNotIn(b"exec windows_cursor.cfg", config.read_bytes())
+        deselect_manifest = json.loads(self.backup_manifests(self.package)[-1].read_text(encoding="utf-8"))
+        self.assertFalse([
+            entry for entry in deselect_manifest["entries"]
+            if entry["destination"] == "game/usr/windows_cursor.cfg"
+        ])
+
+        uninstalled = self.run_setup(self.package, self.game, action="Uninstall")
+        self.assertEqual(uninstalled.returncode, 0, uninstalled.stdout + uninstalled.stderr)
+        self.assertEqual(config.read_bytes(), original)
+        self.assertEqual(component.read_bytes(), modified)
+
+    def test_windows_cursor_deselection_rollback_restores_deleted_file_and_selected_config(self):
+        config = self.game / "game/usr/config.cfg"
+        component = self.game / "game/usr/windows_cursor.cfg"
+        selected = self.run_setup(
+            self.package, self.game, action="Custom", components=["config", "windows_cursor_input", "windows_cursor"],
+        )
+        self.assertEqual(selected.returncode, 0, selected.stdout + selected.stderr)
+        selected_config = config.read_bytes()
+        selected_component = component.read_bytes()
+        setup = self.package / "installer/Setup.ps1"
+        source = setup.read_text(encoding="utf-8")
+        deletion = "            Remove-Item -LiteralPath $job.destination -Force\n"
+        self.assertEqual(source.count(deletion), 1)
+        source = source.replace(
+            deletion,
+            deletion + '            if ($job.relative -eq "game/usr/windows_cursor.cfg") { throw "Injected deletion rollback." }\n',
+        )
+        setup.write_text(source, encoding="utf-8")
+
+        result = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("Injected deletion rollback", result.stdout + result.stderr)
+        self.assertEqual(config.read_bytes(), selected_config)
+        self.assertEqual(component.read_bytes(), selected_component)
+        self.assertEqual(config.read_bytes().count(b"exec windows_cursor.cfg\r\n"), 1)
+
+    def test_rendered_config_hash_drift_aborts_before_backup_or_game_changes(self):
+        setup = self.package / "installer/Setup.ps1"
+        source = setup.read_text(encoding="utf-8")
+        block = '''                if ($job.relative -eq "game/usr/config.cfg") {
+                    $job.source = Join-Path $stageRoot "game/usr/config.cfg"
+                    $actualHash = (Get-FileHash -LiteralPath $job.source -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ($dataChanges.ContainsKey($job.relative) -and
+                        $dataChanges[$job.relative].expected_sha256 -ine $actualHash) {
+                        throw "Rendered config hash drift from Plan.data_changes.expected_sha256; replan required."
+                    }
+                    $job.hash = $actualHash
+                }
+'''
+        self.assertEqual(source.count(block), 1)
+        assignment = '                    $actualHash = (Get-FileHash -LiteralPath $job.source -Algorithm SHA256).Hash.ToLowerInvariant()\n'
+        source = source.replace(
+            block,
+            block.replace(
+                assignment,
+                assignment + '                    Add-Content -LiteralPath $job.source -Value "drift"\n' + assignment,
+            ),
+        )
+        setup.write_text(source, encoding="utf-8")
+
+        result = self.run_setup(
+            self.package, self.game, action="Custom", components=["config", "windows_cursor_input", "windows_cursor"],
+        )
+
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertRegex(result.stdout + result.stderr, "drift|expected_sha256|plan")
+        self.assertEqual(self.backup_manifests(self.package), [])
+        self.assertFalse((self.game / "game/usr/config.cfg").exists())
+        self.assertFalse((self.game / "game/usr/windows_cursor.cfg").exists())
+        self.assert_stock(self.game)
+
+    def test_readable_malformed_sensitivity_uses_default(self):
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes().replace(
+            b'uset m_sensitivity "0.500000"', b'uset m_sensitivity "not-a-number"',
+        )
+        config.write_bytes(original)
+        result = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(b'uset m_sensitivity "0.500000"', config.read_bytes())
+
+    def test_duplicate_sensitivity_uses_default(self):
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes()
+        original += b'uset m_sensitivity "2.000000"\n'
+        config.write_bytes(original)
+        result = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(b'uset m_sensitivity "0.500000"', config.read_bytes())
+
+    def test_unreadable_config_is_rejected_before_backup_or_game_changes(self):
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes()
+        config.write_bytes(original)
+        before = config.read_bytes()
+        config.chmod(0)
+        try:
+            result = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+        finally:
+            config.chmod(0o600)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.backup_manifests(self.package), [])
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_custom_sensitivity_is_preserved_on_install_reinstall_and_uninstall(self):
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes().replace(
+            b'uset m_sensitivity "1.000000"', b'uset m_sensitivity "0.25"',
+        ).replace(
+            b'uset m_sensitivity "0.500000"', b'uset m_sensitivity "0.25"',
+        ).replace(b'uset s_music_volume "1.0"', b'uset s_music_volume "0.125"')
+        config.write_bytes(original)
+
+        result = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        content = config.read_bytes()
+        self.assertIn(b'uset m_sensitivity "0.250000"', content)
+        self.assertIn(b'uset s_music_volume "1.0"', content)
+        installation = json.loads(self.backup_manifests(self.package)[0].read_text(encoding="utf-8"))
+        entry = next(item for item in installation["entries"] if item["destination"] == "game/usr/config.cfg")
+        self.assertEqual(entry["installed_sha256"], sha256(config))
+
+        rerun = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+        self.assertEqual(rerun.returncode, 0, rerun.stdout + rerun.stderr)
+        self.assertIn("Already correct", rerun.stdout)
+        uninstall = self.run_setup(self.package, self.game, action="Uninstall")
+        self.assertEqual(uninstall.returncode, 0, uninstall.stdout + uninstall.stderr)
+        self.assertEqual(config.read_bytes(), original)
+
     def test_custom_dependency_closure_and_data_selection_come_from_plan(self):
         result = self.run_setup(self.package, self.game, action="Custom", components=["ui_keyboard"])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(
             sha256(self.game / "game/sys/game.dll"),
-            self.manifest(self.package)["game_variants"]["1000"]["sha256"],
+            self.manifest(self.package)["game_variants"]["01000"]["sha256"],
         )
         self.assertIn(
-            b"<br>Enabled: configuration, keyboard\"\r\n",
+            b"<br>Enabled: configuration, keys\"\r\n",
             (self.game / "game/usr/ui/cosetup.sc").read_bytes(),
         )
 
@@ -243,7 +503,7 @@ class InstallerMetadataRuntimeTests(InstallerCase):
 
     def test_changed_binary_expectation_comes_from_plan_instead_of_curated_metadata(self):
         manifest = self.manifest(self.package)
-        expected_game = manifest["game_variants"]["0001"]["sha256"]
+        expected_game = manifest["game_variants"]["00001"]["sha256"]
         expected_dx8 = manifest["dx8"]["stock"]["sha256"]
         for record in manifest["game_variants"].values():
             record["sha256"] = "0" * 64
@@ -259,11 +519,11 @@ class InstallerMetadataRuntimeTests(InstallerCase):
 
     def test_every_curated_variant_uses_existing_noninteractive_component_ids(self):
         manifest = self.manifest(self.package)
-        for number in range(16):
-            name = f"{number:04b}"
+        for number in range(32):
+            name = f"{number:05b}"
             components = [
                 component
-                for bit, component in enumerate(("camera", "physics", "ai", "ui_keyboard"))
+                for bit, component in enumerate(("camera", "physics", "ai", "ui_keyboard", "windows_cursor_input"))
                 if number & (1 << bit)
             ]
             if "ui_keyboard" in components:
@@ -296,14 +556,14 @@ class InstallerMetadataRuntimeTests(InstallerCase):
         variants = {}
         for name, record in manifest["game_variants"].items():
             variants[name + "0"] = dict(record)
-        variants["10000"] = {"components": ["fourth"], "sha256": "0" * 64}
+        variants["100000"] = {"components": ["fourth"], "sha256": "0" * 64}
         manifest["game_variants"] = variants
         self.write_manifest(self.package, manifest)
 
         result = self.run_setup(self.package, self.game, action="Custom", components=["fourth"])
         self.assertEqual(result.returncode, 1)
         self.assertIn("unknown mod", result.stdout + result.stderr)
-        self.assertEqual(sha256(self.game / "game/sys/game.dll"), manifest["game_variants"]["00000"]["sha256"])
+        self.assertEqual(sha256(self.game / "game/sys/game.dll"), manifest["game_variants"]["000000"]["sha256"])
         self.assertEqual(sha256(self.game / "sys/dx8.dll"), manifest["dx8"]["stock"]["sha256"])
         self.assertFalse(self.backup_manifests(self.package))
 
@@ -362,7 +622,7 @@ class InstallerMetadataRuntimeTests(InstallerCase):
         self.assertTrue((self.game / "game/usr/config.cfg").is_file())
         self.assertEqual(
             sha256(self.game / "game/sys/game.dll"),
-            manifest["game_variants"]["1000"]["sha256"],
+            manifest["game_variants"]["01000"]["sha256"],
         )
 
     def test_powershell_consumes_data_components_without_hardcoded_ids(self):
@@ -844,7 +1104,7 @@ class LegacyInstallerUpgradeTests(InstallerCase):
         )
         self.assertEqual(
             sha256(self.game / "prism3d.exe"),
-            "38bd905e7493326788d5e02ff790ce92eac43c7b533b1f9e8dc185ae5de92a63",
+            "de6b549c74f4120d8a4b886c618e560ac6044a27390b98fd63e2c70001c5593b",
         )
         backups = self.backup_manifests(self.package)
         self.assertEqual(len(backups), 1)
@@ -907,6 +1167,33 @@ class LegacyInstallerUpgradeTests(InstallerCase):
                 game_entry = next(entry for entry in backups[0]["entries"] if entry["destination"] == "game/sys/game.dll")
                 self.assertEqual(game_entry["original_sha256"], legacy_hash)
 
+    def test_every_030_ui_variant_upgrades_and_uninstalls_exactly(self):
+        for name, source_hash in RELEASE_030_UI_GAME_SHA256.items():
+            with self.subTest(variant=name, source_hash=source_hash):
+                root = self.root / f"released-030-{name}"
+                root.mkdir()
+                package = self.make_package(root)
+                game = self.make_game(root)
+                target = game / "game/sys/game.dll"
+                write_030_ui_variant(package / "installer/payload", name, target)
+                original = target.read_bytes()
+
+                result = self.run_setup(package, game, action="InstallAll")
+
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(sha256(target), CURRENT_ALL_COMPONENTS_SHA256)
+                backups = self.backup_manifests(package)
+                self.assertEqual(len(backups), 1)
+                installation = json.loads(backups[0].read_text(encoding="utf-8"))
+                entry = next(item for item in installation["entries"] if item["destination"] == "game/sys/game.dll")
+                self.assertEqual(entry["original_sha256"], source_hash)
+                self.assertEqual((backups[0].parent / entry["backup_file"]).read_bytes(), original)
+
+                uninstall = self.run_setup(package, game, action="Uninstall")
+
+                self.assertEqual(uninstall.returncode, 0, uninstall.stdout + uninstall.stderr)
+                self.assertEqual(target.read_bytes(), original)
+
     def test_every_current_game_variant_reinstalls_with_incoming_backup(self):
         from tests.release_fixtures import current_binary_images
 
@@ -924,7 +1211,7 @@ class LegacyInstallerUpgradeTests(InstallerCase):
                 backups = [json.loads(path.read_text(encoding="utf-8")) for path in self.backup_manifests(package)]
                 self.assertEqual(len(backups), 1)
                 entries = [entry for entry in backups[0]["entries"] if entry["destination"] == "game/sys/game.dll"]
-                if name == "1111":
+                if name == "11111":
                     self.assertEqual(entries, [])
                 else:
                     self.assertEqual(len(entries), 1)
@@ -936,7 +1223,7 @@ class LegacyInstallerUpgradeTests(InstallerCase):
         original = target.read_bytes()
         result = self.run_setup(self.package, self.game, action="Custom", components=["config"])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(sha256(target), self.manifest(self.package)["game_variants"]["0000"]["sha256"])
+        self.assertEqual(sha256(target), self.manifest(self.package)["game_variants"]["00000"]["sha256"])
         self.assertEqual(sha256(self.game / "sys/dx8.dll"), self.manifest(self.package)["dx8"]["stock"]["sha256"])
         installation = json.loads(self.backup_manifests(self.package)[0].read_text(encoding="utf-8"))
         entry = next(entry for entry in installation["entries"] if entry["destination"] == "game/sys/game.dll")
@@ -1087,7 +1374,7 @@ class InstallerDetectionTests(InstallerCase):
 @unittest.skipIf(PWSH is None, "PowerShell 7 is required for installer runtime tests")
 class FreshExtractedDeliverableTests(InstallerCase):
     def test_zip_extracted_setup_installs_and_uninstalls_with_batch_entry_point(self):
-        archive = self.root / "HardTruckModern-0.3.0.zip"
+        archive = self.root / "HardTruckModern-0.3.1.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
             for path in sorted(self.release.rglob("*")):
                 if path.is_file():

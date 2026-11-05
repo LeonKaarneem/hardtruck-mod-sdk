@@ -59,7 +59,7 @@ class FrameCapBinaryTests(unittest.TestCase):
 
     def test_manifest_registry_and_exact_round_trip(self):
         manifest = self.release.mods["frame_cap"]
-        self.assertEqual(manifest.version, "0.3.0")
+        self.assertEqual(manifest.version, "0.3.1")
         self.assertEqual(manifest.kind, "binary")
         self.assertEqual(manifest.target, TARGET)
         self.assertEqual(manifest.source_sha256, PRISTINE)
@@ -267,13 +267,13 @@ class FrameCapTargetTests(unittest.TestCase):
             stage(
                 self.release, self.game, self.output, self.catalog_path, selected,
                 {
-                    TARGET: CAPPED,
-                    "game/sys/game.dll": self.golden["game_variants"]["1111"]["sha256"],
+                    TARGET: self.golden["prism3d"]["cap_cursor"],
+                    "game/sys/game.dll": self.golden["game_variants"]["11111"]["sha256"],
                     "sys/dx8.dll": self.golden["dx8"]["vsync"],
                 },
             )
-            self.assertEqual(sha((self.output / TARGET).read_bytes()), CAPPED)
-            self.assertEqual(sha((self.output / "game/sys/game.dll").read_bytes()), self.golden["game_variants"]["1111"]["sha256"])
+            self.assertEqual(sha((self.output / TARGET).read_bytes()), self.golden["prism3d"]["cap_cursor"])
+            self.assertEqual(sha((self.output / "game/sys/game.dll").read_bytes()), self.golden["game_variants"]["11111"]["sha256"])
             self.assertEqual(sha((self.output / "sys/dx8.dll").read_bytes()), self.golden["dx8"]["vsync"])
 
     def test_stock_cap_estonian_foreign_status_and_plan(self):
@@ -315,13 +315,15 @@ class FrameCapTargetTests(unittest.TestCase):
         PatchRunner(images).apply([mod])
         return bytes(images[TARGET])
 
-    def test_release_builder_emits_stock_cap_and_required_sources(self):
+    def test_release_builder_emits_all_four_prism3d_states_and_required_sources(self):
         payloads = build_windows_release.build_prism3d_payloads(
             build_windows_release.default_test_base_file(Path(TARGET))
         )
         self.assertEqual(payloads, {
             "stock": {"sha256": PRISTINE},
             "cap": {"sha256": CAPPED},
+            "cursor": {"sha256": self.golden["prism3d"]["cursor"]},
+            "cap_cursor": {"sha256": self.golden["prism3d"]["cap_cursor"]},
         })
         build_windows_release.validate_migration_catalog(
             self.catalog,

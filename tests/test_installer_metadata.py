@@ -14,7 +14,7 @@ from tools import build_windows_release
 
 QUICK_SETUP = ROOT / "modpack/mods/config/files/ui/cosetup.sc"
 QUICK_SETUP_VALUE = (
-    "UNOFFICIAL MOD - Hard Truck Modern 0.3.0<br>"
+    "UNOFFICIAL MOD - Hard Truck Modern 0.3.1<br>"
     "Better physics, cameras and handling<br>"
     "Improved economy and AI cleanup<br>"
     "Features depend on Setup choices"
@@ -28,10 +28,10 @@ QUICK_SETUP_BLOCK = (
     '\t}\r\n'
 ).encode("utf-8")
 QUICK_SETUP_ENABLED_VALUE = (
-    "UNOFFICIAL MOD - Hard Truck Modern 0.3.0<br>"
+    "UNOFFICIAL MOD - Hard Truck Modern 0.3.1<br>"
     "Enabled: configuration, camera, physics,<br>"
     "handling, economy, driver, AI,<br>"
-    "keyboard, frame cap, DX8 vsync"
+    "keys, 60 FPS, mouse, Win, DX8"
 )
 QUICK_SETUP_ENABLED_BLOCK = QUICK_SETUP_BLOCK.replace(
     QUICK_SETUP_VALUE.encode("utf-8"),
@@ -151,6 +151,15 @@ class WindowsLifecyclePlanContractTests(unittest.TestCase):
         self.assertIn('Test-Hash $patcher', helper)
         self.assertIn('Test-Hash $catalog', helper)
         self.assertIn("ConvertFrom-Json", helper)
+
+    def test_frozen_config_renderer_receives_actual_plan_selection(self):
+        start = self.source.index("function Invoke-StagedMods")
+        end = self.source.index("\nfunction ", start + 1)
+        helper = self.source[start:end]
+        config_start = helper.index("$renderConfigArguments")
+        config_helper = helper[config_start:]
+        self.assertIn('foreach ($id in @($Plan.selected))', config_helper)
+        self.assertIn('$renderConfigArguments += @("--mod", $id)', config_helper)
 
     def test_install_consumes_plan_selection_and_binary_changes(self):
         start = self.source.index("function Install-Mods")

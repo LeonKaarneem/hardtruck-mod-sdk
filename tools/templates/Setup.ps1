@@ -551,6 +551,40 @@ function Convert-FrozenPath {
     return $converted.Trim()
 }
 
+function Get-DataChangeMap {
+    param(
+        $Plan,
+        $Manifest
+    )
+    $changes = @{}
+    $selected = @($Plan.selected)
+    foreach ($change in @($Plan.data_changes)) {
+        if ($null -eq $change) {
+            throw "Frozen patcher returned an invalid data change."
+        }
+        $component = [string]$change.component
+        $relative = [string]$change.path
+        $action = [string]$change.action
+        $expected = [string]$change.expected_sha256
+        $property = $Manifest.components.PSObject.Properties[$component]
+        if ($null -eq $property -or $property.Value.kind -ne "data" -or
+            -not $relative.StartsWith("game/usr/") -or
+            $action -notin @("write", "delete", "skip_modified") -or
+            $expected -notmatch "^[0-9a-fA-F]{64}$" -or
+            $changes.ContainsKey($relative)) {
+            throw "Frozen patcher returned an invalid data change."
+        }
+        $payloadRelative = "data/" + $relative.Substring("game/usr/".Length)
+        if (@($Manifest.data_components.$component) -notcontains $payloadRelative -or
+            ($action -eq "write" -and $selected -notcontains $component) -or
+            ($action -ne "write" -and $selected -contains $component)) {
+            throw "Frozen patcher returned an invalid selected data change."
+        }
+        $changes[$relative] = $change
+    }
+    return $changes
+}
+
 function Invoke-LifecyclePlan {
     param(
         [hashtable]$Selection,
@@ -625,6 +659,7 @@ function Invoke-LifecyclePlan {
             $selectedIds += $id
         }
     }
+    [void](Get-DataChangeMap $plan $Manifest)
     $binaryTargets = @{}
     if ($null -ne $plan.binary_changes) {
         foreach ($change in @($plan.binary_changes)) {
@@ -709,6 +744,26 @@ function Invoke-StagedMods {
             if (-not (Test-Path -LiteralPath (Join-Path $stageRoot "game/usr/ui/cosetup.sc") -PathType Leaf)) {
                 throw "Frozen Quick Setup rendering did not produce ui/cosetup.sc."
             }
+            $renderConfigArguments = @(
+                "render-config",
+                "--game-dir", (Convert-FrozenPath $script:GamePath),
+                "--output-dir", (Convert-FrozenPath $stageRoot)
+            )
+            foreach ($id in @($Plan.selected)) {
+                $renderConfigArguments += @("--mod", $id)
+            }
+            if ($env:OS -eq "Windows_NT") {
+                & $patcher @renderConfigArguments | Write-Host
+            }
+            else {
+                & wine $patcher @renderConfigArguments | Write-Host
+            }
+            if ($LASTEXITCODE -ne 0) {
+                throw "Frozen config rendering failed; no files were changed."
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $stageRoot "game/usr/config.cfg") -PathType Leaf)) {
+                throw "Frozen config rendering did not produce config.cfg."
+            }
         }
         return $stageRoot
     }
@@ -731,6 +786,7 @@ function Install-Mods {
             $binaryChanges[[string]$change.target] = $change
         }
     }
+    $dataChanges = Get-DataChangeMap $Plan $Manifest
     $jobs = @()
     foreach ($relative in @("game/sys/game.dll", "sys/dx8.dll", "prism3d.exe")) {
         $destination = Join-Path $script:GamePath $relative
@@ -745,6 +801,7 @@ function Install-Mods {
             destination = $destination
             relative = $relative
             hash = $hash
+            action = "write"
         }
     }
     $binaryJobs = @($jobs)
@@ -756,16 +813,36 @@ function Install-Mods {
         }
         foreach ($payloadRelative in $Manifest.data_components.$component) {
             $relative = "game/usr/" + $payloadRelative.Substring("data/".Length)
+            $hash = [string]$Manifest.payloads.$payloadRelative
+            if ($dataChanges.ContainsKey($relative) -and $dataChanges[$relative].action -eq "write") {
+                $hash = [string]$dataChanges[$relative].expected_sha256
+            }
             $jobs += @{
                 source = Join-Path $script:PayloadRoot $payloadRelative
                 destination = Join-Path $script:GamePath $relative
                 relative = $relative
-                hash = $Manifest.payloads.$payloadRelative
+                hash = $hash
+                payload_hash = [string]$Manifest.payloads.$payloadRelative
+                action = "write"
             }
         }
     }
+    foreach ($change in @($plan.data_changes)) {
+        if ($change.action -eq "write") {
+            continue
+        }
+        $relative = [string]$change.path
+        $jobs += @{
+            source = $null
+            destination = Join-Path $script:GamePath $relative
+            relative = $relative
+            hash = [string]$change.expected_sha256
+            action = [string]$change.action
+        }
+    }
     foreach ($job in $jobs) {
-        if ($null -ne $job.source -and -not (Test-Hash $job.source $job.hash)) {
+        $sourceHash = if ($job.ContainsKey("payload_hash")) { $job.payload_hash } else { $job.hash }
+        if ($null -ne $job.source -and -not (Test-Hash $job.source $sourceHash)) {
             throw "Installer payload is missing or corrupt: $($job.source)"
         }
     }
@@ -783,15 +860,59 @@ function Install-Mods {
             foreach ($job in $jobs) {
                 if ($job.relative -eq "game/usr/ui/cosetup.sc") {
                     $job.source = Join-Path $stageRoot "game/usr/ui/cosetup.sc"
-                    $job.hash = (Get-FileHash -LiteralPath $job.source -Algorithm SHA256).Hash.ToLowerInvariant()
+                    $actualHash = (Get-FileHash -LiteralPath $job.source -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ($dataChanges.ContainsKey($job.relative) -and
+                        $dataChanges[$job.relative].expected_sha256 -ine $actualHash) {
+                        throw "Rendered Quick Setup hash drift from Plan.data_changes.expected_sha256; replan required."
+                    }
+                    $job.hash = $actualHash
+                }
+                if ($job.relative -eq "game/usr/config.cfg") {
+                    $job.source = Join-Path $stageRoot "game/usr/config.cfg"
+                    $actualHash = (Get-FileHash -LiteralPath $job.source -Algorithm SHA256).Hash.ToLowerInvariant()
+                    if ($dataChanges.ContainsKey($job.relative) -and
+                        $dataChanges[$job.relative].expected_sha256 -ine $actualHash) {
+                        throw "Rendered config hash drift from Plan.data_changes.expected_sha256; replan required."
+                    }
+                    $job.hash = $actualHash
                 }
             }
         }
         $script:CurrentBackup = New-BackupDirectory
         foreach ($job in $jobs) {
+            if ($job.action -eq "skip_modified") {
+                Write-Host "Preserving modified unselected data: $($job.relative)"
+                continue
+            }
             if ((Test-Path -LiteralPath $job.destination) -and
                 -not (Test-Path -LiteralPath $job.destination -PathType Leaf)) {
                 throw "Destination is not a regular file: $($job.destination)"
+            }
+            if ($job.action -eq "delete") {
+                if (-not (Test-Path -LiteralPath $job.destination -PathType Leaf)) {
+                    Write-Host "Already removed: $($job.relative)"
+                    continue
+                }
+                if (-not (Test-Hash $job.destination $job.hash)) {
+                    throw "Unselected data changed after planning; replan required: $($job.relative)"
+                }
+                $entry = [ordered]@{
+                    destination = $job.relative
+                    installed_sha256 = $job.hash
+                    existed = $true
+                    backup_file = "files/" + $job.relative
+                    original_sha256 = $job.hash
+                }
+                $backup = Join-Path $script:CurrentBackup $entry.backup_file
+                [void](New-Item -ItemType Directory -Path (Split-Path -Parent $backup) -Force)
+                Copy-Item -LiteralPath $job.destination -Destination $backup
+                if (-not (Test-Hash $backup $entry.original_sha256)) {
+                    throw "Backup verification failed: $backup"
+                }
+                $changes += $entry
+                Remove-Item -LiteralPath $job.destination -Force
+                Write-Host "Removed unselected data: $($job.relative)"
+                continue
             }
             if (Test-Hash $job.destination $job.hash) {
                 Write-Host "Already correct: $($job.relative)"
@@ -1015,6 +1136,7 @@ function Get-ReportComponents {
     )
     $ids = @{}
     $quickSetupHashes = @{}
+    $configHashes = @{}
     if (-not (Test-Path -LiteralPath $script:BackupRoot -PathType Container)) {
         return @()
     }
@@ -1061,13 +1183,21 @@ function Get-ReportComponents {
                     }
                 }
                 elseif ($relative -eq "prism3d.exe") {
-                    if ($Manifest.prism3d.cap.sha256 -ieq $entry.installed_sha256) {
+                    if ($Manifest.prism3d.cap.sha256 -ieq $entry.installed_sha256 -or
+                            $Manifest.prism3d.cap_cursor.sha256 -ieq $entry.installed_sha256) {
                         $ids["frame_cap"] = $true
+                    }
+                    if ($Manifest.prism3d.cursor.sha256 -ieq $entry.installed_sha256 -or
+                            $Manifest.prism3d.cap_cursor.sha256 -ieq $entry.installed_sha256) {
+                        $ids["ui_cursor"] = $true
                     }
                 }
                 else {
                     if ($relative -eq "game/usr/ui/cosetup.sc") {
                         $quickSetupHashes[[string]$entry.installed_sha256] = $true
+                    }
+                    if ($relative -eq "game/usr/config.cfg") {
+                        $configHashes[[string]$entry.installed_sha256] = $true
                     }
                     foreach ($component in @($Manifest.data_components.PSObject.Properties)) {
                         foreach ($payload in @($component.Value)) {
@@ -1114,6 +1244,14 @@ function Get-ReportComponents {
                         }
                     }
                 }
+                if (-not $matching -and $payload -eq "data/config.cfg") {
+                    foreach ($expected in @($configHashes.Keys)) {
+                        if (Test-Hash $destination ([string]$expected)) {
+                            $matching = $true
+                            break
+                        }
+                    }
+                }
                 if (-not $matching) {
                     $installed = $false
                     break
@@ -1127,7 +1265,12 @@ function Get-ReportComponents {
             $installed = Test-Hash (Join-Path $GamePath "sys/dx8.dll") ([string]$Manifest.dx8.vsync.sha256)
         }
         elseif ($id -eq "frame_cap") {
-            $installed = Test-Hash (Join-Path $GamePath "prism3d.exe") ([string]$Manifest.prism3d.cap.sha256)
+            $installed = (Test-Hash (Join-Path $GamePath "prism3d.exe") ([string]$Manifest.prism3d.cap.sha256)) -or
+                (Test-Hash (Join-Path $GamePath "prism3d.exe") ([string]$Manifest.prism3d.cap_cursor.sha256))
+        }
+        elseif ($id -eq "ui_cursor") {
+            $installed = (Test-Hash (Join-Path $GamePath "prism3d.exe") ([string]$Manifest.prism3d.cursor.sha256)) -or
+                (Test-Hash (Join-Path $GamePath "prism3d.exe") ([string]$Manifest.prism3d.cap_cursor.sha256))
         }
         $components += [ordered]@{
             id = $id

@@ -12,6 +12,8 @@ SYS_FRAME_VA = 0x402540
 RESUME_VA = 0x406081
 PRISTINE_SHA256 = '5a8f94da924b05620e2a69daa09682dae3cab6b301ddc463b54f5750b514bddd'
 PATCHED_SHA256 = '38bd905e7493326788d5e02ff790ce92eac43c7b533b1f9e8dc185ae5de92a63'
+CURSOR_SHA256 = '59a05761b0eebcdcef4485340ebbd62e42c880244d90a948c8a438fe212f31e2'
+CAP_CURSOR_SHA256 = 'de6b549c74f4120d8a4b886c618e560ac6044a27390b98fd63e2c70001c5593b'
 NEWSEC_NAME = '.htfps'
 NEWSEC_SIZE = 0x1000
 NEWSEC_FLAGS = 0xE0000020
@@ -266,11 +268,14 @@ class FrameCapMod(BinaryMod):
     def inspect(self, image):
         try:
             offset = self._hook_offset(image)
+            digest = hashlib.sha256(image.data).hexdigest()
             if not any(section.name == NEWSEC_NAME for section in image.sections):
-                if hashlib.sha256(image.data).hexdigest() != PRISTINE_SHA256:
+                allowed = {PRISTINE_SHA256} if CURSOR_SHA256 is None else {PRISTINE_SHA256, CURSOR_SHA256}
+                if digest not in allowed:
                     return PatchState.FOREIGN
                 return PatchState.ORIGINAL if image.data[offset:offset + 5] == HOOK_ORIGINAL else PatchState.FOREIGN
-            if hashlib.sha256(image.data).hexdigest() != PATCHED_SHA256:
+            allowed = {PATCHED_SHA256} if CAP_CURSOR_SHA256 is None else {PATCHED_SHA256, CAP_CURSOR_SHA256}
+            if digest not in allowed:
                 return PatchState.FOREIGN
             base = image.image_base + image.section(NEWSEC_NAME).virtual_address
             if image.data[offset:offset + 5] == i_jmp(HOOK_VA, base) and self._valid_section(image):

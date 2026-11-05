@@ -12,6 +12,15 @@ ORIGINAL_RESUME = 0x10070E27
 NEWSEC_NAME = ".uitab"
 NEWSEC_SIZE = 0x1000
 NEWSEC_FLAGS = 0x60000020
+CONTROLS_MIN_OFFSET = 0x1EBF3
+CONTROLS_MAX_OFFSET = 0x1EBF8
+CONTROLS_SCALE_OFFSETS = (0x1E2DC, 0x1EC6F)
+CONTROLS_MIN = struct.pack("<I", 5)
+CONTROLS_MAX_ORIGINAL = struct.pack("<I", 50)
+CONTROLS_MAX_PATCHED = struct.pack("<I", 500)
+CONTROLS_SCALE_ORIGINAL = struct.pack("<I", 0x100AC3B4)
+CONTROLS_SCALE_OFFSET = 0x50
+CONTROLS_SCALE = struct.pack("<f", 100.0)
 WRAPPER = bytes.fromhex(
     "8b4c2404568b3183fe0275348a510f84d275148079080074276683790c0f7520b840000000eb1d"
     "f6c203741480790800740e6683790c0f7507b880000000eb0431c0eb05e9554ef7ffe9d94df7ff"
@@ -50,6 +59,39 @@ class UIKeyboardMod(BinaryMod):
         return offset is not None and image.data[offset:offset + 5] == HOOK_ORIGINAL
 
     @staticmethod
+    def _scale_va(image):
+        section = image.section(NEWSEC_NAME)
+        return image.image_base + section.virtual_address + CONTROLS_SCALE_OFFSET
+
+    @staticmethod
+    def _controls_match(image, original):
+        maximum = CONTROLS_MAX_ORIGINAL if original else CONTROLS_MAX_PATCHED
+        if image.data[CONTROLS_MIN_OFFSET:CONTROLS_MIN_OFFSET + 4] != CONTROLS_MIN \
+                or image.data[CONTROLS_MAX_OFFSET:CONTROLS_MAX_OFFSET + 4] != maximum:
+            return False
+        scale = CONTROLS_SCALE_ORIGINAL if original else struct.pack("<I", UIKeyboardMod._scale_va(image))
+        return all(
+            image.data[offset:offset + 4] == scale
+            for offset in CONTROLS_SCALE_OFFSETS
+        )
+
+    @staticmethod
+    def _write_controls(image, original):
+        maximum = CONTROLS_MAX_ORIGINAL if original else CONTROLS_MAX_PATCHED
+        scale = CONTROLS_SCALE_ORIGINAL if original else struct.pack("<I", UIKeyboardMod._scale_va(image))
+        image.data[CONTROLS_MAX_OFFSET:CONTROLS_MAX_OFFSET + 4] = maximum
+        for offset in CONTROLS_SCALE_OFFSETS:
+            image.data[offset:offset + 4] = scale
+
+    @staticmethod
+    def _section_payload(base_va):
+        payload = bytearray(NEWSEC_SIZE)
+        wrapper = build_wrapper(base_va)
+        payload[:len(wrapper)] = wrapper
+        payload[CONTROLS_SCALE_OFFSET:CONTROLS_SCALE_OFFSET + 4] = CONTROLS_SCALE
+        return bytes(payload)
+
+    @staticmethod
     def _valid_section(image):
         section = image.validate_appended_tail(NEWSEC_NAME)
         if (section.virtual_size, section.raw_size, section.flags) != (
@@ -57,18 +99,20 @@ class UIKeyboardMod(BinaryMod):
         ):
             return False
         base_va = image.image_base + section.virtual_address
-        expected = build_wrapper(base_va) + bytes(NEWSEC_SIZE - len(WRAPPER))
+        expected = UIKeyboardMod._section_payload(base_va)
         return image.data[section.raw_offset:section.raw_offset + NEWSEC_SIZE] == expected
 
     def inspect(self, image):
         try:
             if not any(section.name == NEWSEC_NAME for section in image.sections):
-                return PatchState.ORIGINAL if self._hook_is_original(image) else PatchState.FOREIGN
+                if self._hook_is_original(image) and self._controls_match(image, original=True):
+                    return PatchState.ORIGINAL
+                return PatchState.FOREIGN
             base_va = image.image_base + image.section(NEWSEC_NAME).virtual_address
             offset = image.va_to_offset(image.image_base + HOOK_RVA, 5)
             expected_hook = i_jmp(image.image_base + HOOK_RVA, base_va)
             if offset is not None and image.data[offset:offset + 5] == expected_hook \
-                    and self._valid_section(image):
+                    and self._valid_section(image) and self._controls_match(image, original=False):
                 return PatchState.PATCHED
             return PatchState.FOREIGN
         except (PEError, struct.error):
@@ -80,9 +124,9 @@ class UIKeyboardMod(BinaryMod):
         working = bytearray(image.data)
         candidate = type(image).parse(working)
         base_va = candidate.image_base + candidate.next_section_layout(NEWSEC_SIZE)[0]
-        wrapper = build_wrapper(base_va)
-        candidate.append_section(NEWSEC_NAME, wrapper + bytes(NEWSEC_SIZE - len(wrapper)), NEWSEC_FLAGS)
+        candidate.append_section(NEWSEC_NAME, self._section_payload(base_va), NEWSEC_FLAGS)
         self._write_hook(candidate, original=False)
+        self._write_controls(candidate, original=False)
         if self.inspect(candidate) != PatchState.PATCHED:
             raise StateError("ui_keyboard failed post-apply verification")
         image.data[:] = working
@@ -101,6 +145,7 @@ class UIKeyboardMod(BinaryMod):
             original_image_size=align(section.virtual_address, candidate.section_alignment),
         )
         self._write_hook(candidate, original=True)
+        self._write_controls(candidate, original=True)
         if self.inspect(candidate) != PatchState.ORIGINAL:
             raise StateError("ui_keyboard failed post-restore verification")
         image.data[:] = working

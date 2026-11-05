@@ -105,12 +105,15 @@ class ManifestTests(unittest.TestCase):
                 "physics",
                 "ai",
                 "ui_keyboard",
+                "windows_cursor_input",
                 "frame_cap",
+                "ui_cursor",
+                "windows_cursor",
                 "dx8_vsync",
             ],
         )
-        self.assertEqual(list(release.game_variants), [f"{n:04b}" for n in range(16)])
-        self.assertEqual({mod.version for mod in release.mods.values()}, {"0.3.0"})
+        self.assertEqual(list(release.game_variants), [f"{n:05b}" for n in range(32)])
+        self.assertEqual({mod.version for mod in release.mods.values()}, {"0.3.1"})
         self.assertEqual(release.legacy_game_sha256, (
             "eb01589a2f6c05e67623a26994b0167df20536e976012f0d470ed526e54292e3",
             "30fa4d5fa1d28bb4278973eec4272d5a25886a16b020e9879a4d266ab8c7d3a2",
@@ -122,12 +125,16 @@ class ManifestTests(unittest.TestCase):
             "fff9a0b9ece1110f3516f5010405b1e65f2bd11e340fc18aad60020c31877b85",
             "c4d445c785f1dca932c40248606d8a5ff8a1b2c1a061426378c52bf39cbcf438",
             "1df051a43cb033aea893bffda7b27263285b93c501b3801710d703a7c9888bc4",
+            "c40ae1d0cc9276181629c03065e357979f3da9bf2528ec6e04c4a8fafe35cbd6",
             "a9cff2a548efd32b94cc447f6a58691abe208bf9bb8732cf66286780e1c98232",
             "e75ed1b0f2d2562275d2eda21bb1651047af888c993b3cea3adc99f35932e9c9",
+            "c644891a377ae7643916ec76387ed0d382e632f5152c26d69d88891546ce596c",
             "b53c85e37cc700f8cccaaf3761b164384b4134d27421e7f9252a33bca39c811c",
             "93d627ff4d05e7bd5eb12ce6725fd16321fa47a601e973340cf7b2f4dc680450",
+            "74196190a626192c805aeccb75fd5bfd5decc4f3c2c1405ab8a3d7b4fc1e3f17",
             "0c44694c264b0074f963753413b6f52b2c328c273c36355b5f88175173bcbd79",
             "ba2bcb61f28751b464bf2c8a675c5fd5dfe92e10bcbc605ea4b0fb7205e8a374",
+            "42fd32de8059823bc13361948cbc7edfb7da561b67e1968889bf5739434a81d2",
             "b160648068fc3c6894dde0c097f3c8778f848edd529d0dc5f0248a623172d36e",
             "d6a570c2506b28c9a9adbcfd6a90141816e02ddda84dcdfac38e5b8912e4883e",
             "f621a87583c48c4f64484634c3a0a3e8c4dab99ffdbbddb604e980701824af6a",
@@ -481,7 +488,10 @@ class CliTests(unittest.TestCase):
                 "physics",
                 "ai",
                 "ui_keyboard",
+                "windows_cursor_input",
                 "frame_cap",
+                "ui_cursor",
+                "windows_cursor",
                 "dx8_vsync",
             ],
         )

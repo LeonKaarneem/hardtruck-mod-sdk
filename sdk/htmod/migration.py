@@ -33,9 +33,63 @@ def _keys(value, allowed, context):
 
 
 def _hex(value, field):
-    if not isinstance(value, str) or not HEX_PATTERN.fullmatch(value):
+    if not isinstance(value, str):
         raise MigrationError(f"{field} must be lowercase even-length hex")
-    return bytes.fromhex(value)
+    if "~" not in value and ":" not in value:
+        if not HEX_PATTERN.fullmatch(value):
+            raise MigrationError(f"{field} must be lowercase even-length hex")
+        return bytes.fromhex(value)
+    output = bytearray()
+    for token in value.split(":"):
+        byte_hex, marker, count_text = token.partition("~")
+        if not marker:
+            if not HEX_PATTERN.fullmatch(token) or not token:
+                raise MigrationError(f"{field} contains an invalid compact hex literal")
+            output.extend(bytes.fromhex(token))
+            continue
+        if len(byte_hex) != 2 or not HEX_PATTERN.fullmatch(byte_hex) \
+                or not re.fullmatch(r"[0-9]+", count_text):
+            raise MigrationError(f"{field} contains an invalid compact hex run")
+        count = int(count_text)
+        if count < 16 or count > 16 * 1024 * 1024:
+            raise MigrationError(f"{field} compact hex run length is outside 16..16777216")
+        output.extend(bytes.fromhex(byte_hex) * count)
+    return bytes(output)
+
+
+def _encode_hex(value):
+    tokens = []
+    literal = bytearray()
+    index = 0
+    while index < len(value):
+        end = index + 1
+        while end < len(value) and value[end] == value[index]:
+            end += 1
+        count = end - index
+        if count >= 16:
+            if literal:
+                tokens.append(literal.hex())
+                literal.clear()
+            tokens.append(f"{value[index]:02x}~{count}")
+        else:
+            literal.extend(value[index:end])
+        index = end
+    if literal:
+        tokens.append(literal.hex())
+    return ":".join(tokens)
+
+
+def _map_hex_fields(value, transform, key=None):
+    if isinstance(value, dict):
+        return {
+            item_key: _map_hex_fields(item, transform, item_key)
+            for item_key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_map_hex_fields(item, transform) for item in value]
+    if key in {"original_hex", "replacement_hex"} and isinstance(value, str):
+        return transform(value)
+    return value
 
 
 def _validated_changes(changes):
@@ -182,6 +236,7 @@ def load_catalog(path):
             raise MigrationError(f"migration catalog exceeds {MAX_CATALOG_SIZE}-byte size budget")
         text = path.read_text(encoding="utf-8")
         catalog = json.loads(text, object_pairs_hook=_unique_object)
+        catalog = _map_hex_fields(catalog, lambda value: _hex(value, "migration hex").hex())
     except MigrationError:
         raise
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
@@ -226,7 +281,8 @@ def load_catalog(path):
 
 
 def encode_catalog(catalog):
-    data = (json.dumps(catalog, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    compact = _map_hex_fields(catalog, lambda value: _encode_hex(bytes.fromhex(value)))
+    data = (json.dumps(compact, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
     if len(data) > MAX_CATALOG_SIZE:
         raise MigrationError(f"migration catalog exceeds {MAX_CATALOG_SIZE}-byte size budget")
     return data

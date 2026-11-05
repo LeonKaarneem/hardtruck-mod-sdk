@@ -47,7 +47,7 @@ class BinaryRegressionTests(unittest.TestCase):
         self.assertEqual(sha256(self.dx8), self.golden["pristine"]["dx8_dll"])
 
     def test_every_physics_ai_combination_matches_legacy_golden_and_restores(self):
-        for variant in ("0000", "0010", "0100", "0110"):
+        for variant in ("00000", "00010", "00100", "00110"):
             with self.subTest(variant=variant):
                 components = self.golden["game_variants"][variant]["components"]
                 mods = load_binary_mods(self.release, components)
@@ -151,8 +151,8 @@ class BinaryRegressionTests(unittest.TestCase):
 
     def test_cli_rejects_appended_bytes_from_otherwise_valid_patched_handlers(self):
         cases = (
-            ("physics", "game/sys/game.dll", "0010"),
-            ("ai", "game/sys/game.dll", "0100"),
+            ("physics", "game/sys/game.dll", "00010"),
+            ("ai", "game/sys/game.dll", "00100"),
             ("dx8_vsync", "sys/dx8.dll", None),
         )
         for mod, relative, variant in cases:
@@ -187,11 +187,11 @@ class BinaryRegressionTests(unittest.TestCase):
                 self.assertEqual(target.read_bytes(), before)
 
     def test_cli_every_curated_composed_state_reruns_and_restores_exactly(self):
-        for number in range(16):
-            name = f"{number:04b}"
+        for number in range(32):
+            name = f"{number:05b}"
             selected = [
                 component
-                for bit, component in enumerate(("camera", "physics", "ai", "ui_keyboard"))
+                for bit, component in enumerate(("camera", "physics", "ai", "ui_keyboard", "windows_cursor_input"))
                 if number & (1 << bit)
             ]
             with self.subTest(variant=name), tempfile.TemporaryDirectory() as temporary:
@@ -237,19 +237,19 @@ class BinaryRegressionTests(unittest.TestCase):
 
             result = run("apply", "camera")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(sha256(target.read_bytes()), self.golden["game_variants"]["0001"]["sha256"])
+            self.assertEqual(sha256(target.read_bytes()), self.golden["game_variants"]["00001"]["sha256"])
 
             result = run("apply", "physics")
             self.assertEqual(result.returncode, 1)
             self.assertIn("selected mods", result.stderr)
-            self.assertEqual(sha256(target.read_bytes()), self.golden["game_variants"]["0001"]["sha256"])
+            self.assertEqual(sha256(target.read_bytes()), self.golden["game_variants"]["00001"]["sha256"])
 
             result = run("apply", "camera", "physics")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(sha256(target.read_bytes()), self.golden["game_variants"]["0011"]["sha256"])
+            self.assertEqual(sha256(target.read_bytes()), self.golden["game_variants"]["00011"]["sha256"])
             result = run("apply", "camera", "physics")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(sha256(target.read_bytes()), self.golden["game_variants"]["0011"]["sha256"])
+            self.assertEqual(sha256(target.read_bytes()), self.golden["game_variants"]["00011"]["sha256"])
 
             result = run("restore", "camera", "physics")
             self.assertEqual(result.returncode, 0, result.stderr)

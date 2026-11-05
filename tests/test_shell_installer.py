@@ -15,6 +15,8 @@ from tests.legacy_variants import (
     CURRENT_ALL_COMPONENTS_SHA256,
     FIXED_EYE_GAME_SHA256,
     LEGACY_GAME_SHA256,
+    RELEASE_030_UI_GAME_SHA256,
+    write_030_ui_variant,
     write_fixed_eye_variant,
     write_legacy_variant,
 )
@@ -90,10 +92,115 @@ class ShellInstallerTests(unittest.TestCase):
         text = script.read_text(encoding="utf-8")
         self.assertNotIn("python", text.casefold())
         records = [line.split("\t") for line in payload_manifest.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(len([r for r in records if r[0] == "variant"]), 16)
-        self.assertEqual(len([r for r in records if r[0] == "data"]), 20)
-        self.assertIn(["install-game", "game/sys/game.dll", self.manifest()["game_variants"]["1111"]["sha256"]], records)
-        self.assertIn(["install-prism3d", "prism3d.exe", self.manifest()["prism3d"]["cap"]["sha256"]], records)
+        self.assertEqual(len([r for r in records if r[0] == "variant"]), 32)
+        self.assertEqual(len([r for r in records if r[0] == "data"]), 21)
+        self.assertIn(["install-game", "game/sys/game.dll", self.manifest()["game_variants"]["11111"]["sha256"]], records)
+        self.assertIn(["install-prism3d", "prism3d.exe", self.manifest()["prism3d"]["cap_cursor"]["sha256"]], records)
+        render_config = text.split('wine "$PATCHER" render-config', 1)[1].split("RENDERED_CONFIG=", 1)[0]
+        self.assertIn('"$@"', render_config)
+
+    def test_fresh_config_install_uses_half_sensitivity(self):
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = (self.game / "game/usr/config.cfg").read_bytes()
+        self.assertIn(b'uset m_sensitivity "0.500000"', config)
+        self.assertEqual(config.count(b"exec windows_cursor.cfg\r\n"), 1)
+        self.assertEqual(
+            (self.game / "game/usr/windows_cursor.cfg").read_bytes(),
+            b'uset i_grabpointer "0"\r\n',
+        )
+
+    def test_custom_sensitivity_is_preserved_with_exact_incoming_backup(self):
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes().replace(
+            b'uset m_sensitivity "1.000000"', b'uset m_sensitivity "0.25"',
+        ).replace(
+            b'uset m_sensitivity "0.500000"', b'uset m_sensitivity "0.25"',
+        ).replace(b'uset s_music_volume "1.0"', b'uset s_music_volume "0.125"')
+        config.write_bytes(original)
+
+        result = self.run_install()
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        content = config.read_bytes()
+        self.assertIn(b'uset m_sensitivity "0.250000"', content)
+        self.assertIn(b'uset s_music_volume "1.0"', content)
+        backups = list((self.package / "installer/backups").glob("shell-*/installation.tsv"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual((backups[0].parent / "files/game/usr/config.cfg").read_bytes(), original)
+        entry = next(
+            line.split("\t") for line in backups[0].read_text(encoding="utf-8").splitlines()
+            if line.split("\t")[1] == "game/usr/config.cfg"
+        )
+        self.assertEqual(entry[3], sha256(config))
+
+        rerun = self.run_install()
+        self.assertEqual(rerun.returncode, 0, rerun.stdout + rerun.stderr)
+        self.assertIn("Already correct", rerun.stdout)
+
+    def test_readable_malformed_sensitivity_uses_default(self):
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes().replace(
+            b'uset m_sensitivity "0.500000"', b'uset m_sensitivity "not-a-number"',
+        )
+        config.write_bytes(original)
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(b'uset m_sensitivity "0.500000"', config.read_bytes())
+
+    def test_duplicate_sensitivity_uses_default(self):
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes()
+        original += b'uset m_sensitivity "2.000000"\n'
+        config.write_bytes(original)
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(b'uset m_sensitivity "0.500000"', config.read_bytes())
+
+    def test_unreadable_config_is_rejected_before_backup_or_game_changes(self):
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes()
+        config.write_bytes(original)
+        before = config.read_bytes()
+        config.chmod(0)
+        try:
+            result = self.run_install()
+        finally:
+            config.chmod(0o600)
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list((self.package / "installer/backups").glob("shell-*")), [])
+        self.assertEqual(config.read_bytes(), before)
+
+    def test_custom_valid_reinstall_remove_all_restores_actual_package_history(self):
+        from htmod import load_release
+        from htmod.lifecycle import Lifecycle
+
+        config = self.game / "game/usr/config.cfg"
+        config.parent.mkdir(parents=True)
+        original = (self.package / "installer/payload/data/config.cfg").read_bytes().replace(
+            b'uset m_sensitivity "1.000000"', b'uset m_sensitivity "0.25"',
+        ).replace(
+            b'uset m_sensitivity "0.500000"', b'uset m_sensitivity "0.25"',
+        ).replace(b'uset s_music_volume "1.0"', b'uset s_music_volume "0.125"')
+        config.write_bytes(original)
+        first = self.run_install()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        second = self.run_install()
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        backups = list((self.package / "installer/backups").glob("shell-*/installation.tsv"))
+        self.assertEqual(len(backups), 2)
+
+        result = Lifecycle(
+            load_release(ROOT), self.game, ROOT / "modpack/migrations.json",
+            backup_dir=backups[0].parent.parent,
+        ).remove(all=True)
+
+        self.assertEqual(result.status, "removed", result.errors)
+        self.assertEqual(config.read_bytes(), original)
 
     def test_install_all_validates_payloads_and_backs_up_every_replaced_or_created_file(self):
         original_game = (self.game / "game/sys/game.dll").read_bytes()
@@ -102,13 +209,13 @@ class ShellInstallerTests(unittest.TestCase):
         result = self.run_install()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         manifest = self.manifest()
-        self.assertEqual(sha256(self.game / "game/sys/game.dll"), manifest["game_variants"]["1111"]["sha256"])
+        self.assertEqual(sha256(self.game / "game/sys/game.dll"), manifest["game_variants"]["11111"]["sha256"])
         self.assertEqual(sha256(self.game / "sys/dx8.dll"), manifest["dx8"]["vsync"]["sha256"])
-        self.assertEqual(sha256(self.game / "prism3d.exe"), manifest["prism3d"]["cap"]["sha256"])
+        self.assertEqual(sha256(self.game / "prism3d.exe"), manifest["prism3d"]["cap_cursor"]["sha256"])
         data_records = []
         for files in manifest["data_components"].values():
             data_records.extend(files)
-        self.assertEqual(len(data_records), 20)
+        self.assertEqual(len(data_records), 21)
         for payload in data_records:
             relative = payload.removeprefix("data/")
             self.assertEqual(sha256(self.game / "game/usr" / relative), manifest["payloads"][payload])
@@ -119,8 +226,8 @@ class ShellInstallerTests(unittest.TestCase):
         self.assertEqual((backup / "files/sys/dx8.dll").read_bytes(), original_dx8)
         self.assertEqual((backup / "files/prism3d.exe").read_bytes(), original_prism3d)
         entries = [line.split("\t") for line in backups[0].read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(len(entries), 23)
-        self.assertEqual(len([entry for entry in entries if entry[0] == "created"]), 20)
+        self.assertEqual(len(entries), 24)
+        self.assertEqual(len([entry for entry in entries if entry[0] == "created"]), 21)
 
     def test_estonian_install_all_preserves_sources_and_installs_all_data(self):
         from tests.estonian_variants import (
@@ -150,7 +257,7 @@ class ShellInstallerTests(unittest.TestCase):
         )
         self.assertEqual(
             sha256(self.game / "prism3d.exe"),
-            "38bd905e7493326788d5e02ff790ce92eac43c7b533b1f9e8dc185ae5de92a63",
+            "de6b549c74f4120d8a4b886c618e560ac6044a27390b98fd63e2c70001c5593b",
         )
         manifest = self.manifest()
         for files in manifest["data_components"].values():
@@ -173,7 +280,7 @@ class ShellInstallerTests(unittest.TestCase):
                 "prism3d.exe",
                 prism3d_source,
                 ESTONIAN_PRISM3D_SHA256,
-                "38bd905e7493326788d5e02ff790ce92eac43c7b533b1f9e8dc185ae5de92a63",
+                "de6b549c74f4120d8a4b886c618e560ac6044a27390b98fd63e2c70001c5593b",
             ),
         ):
             with self.subTest(path=relative):
@@ -237,7 +344,7 @@ class ShellInstallerTests(unittest.TestCase):
         backups = list((self.package / "installer/backups").glob("shell-*/installation.tsv"))
         self.assertEqual(len(backups), 1)
         self.assertIn("game/sys/game.dll", backups[0].read_text(encoding="utf-8"))
-        self.assertEqual(manifest["game_variants"]["0000"]["sha256"], sha256(self.game / "game/sys/game.dll"))
+        self.assertEqual(manifest["game_variants"]["00000"]["sha256"], sha256(self.game / "game/sys/game.dll"))
 
     def test_every_released_legacy_game_hash_upgrades_with_backup(self):
         for name, legacy_hash in LEGACY_GAME_SHA256.items():
@@ -260,6 +367,38 @@ class ShellInstallerTests(unittest.TestCase):
                 backup = backups[0].parent / "files/game/sys/game.dll"
                 self.assertEqual(backup.read_bytes(), original)
                 self.assertEqual(sha256(backup), legacy_hash)
+
+    def test_every_030_ui_variant_upgrades_and_remove_all_restores_exactly(self):
+        from htmod import load_release
+        from htmod.lifecycle import Lifecycle
+
+        for name, source_hash in RELEASE_030_UI_GAME_SHA256.items():
+            with self.subTest(variant=name, source_hash=source_hash), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                package = root / "package"
+                shutil.copytree(self.package, package)
+                game = root / "game"
+                shutil.copytree(self.game, game)
+                target = game / "game/sys/game.dll"
+                write_030_ui_variant(package / "installer/payload", name, target)
+                original = target.read_bytes()
+
+                result = self.run_install(package=package, game=game)
+
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(sha256(target), CURRENT_ALL_COMPONENTS_SHA256)
+                backups = list((package / "installer/backups").glob("shell-*/installation.tsv"))
+                self.assertEqual(len(backups), 1)
+                backup = backups[0].parent / "files/game/sys/game.dll"
+                self.assertEqual(backup.read_bytes(), original)
+                self.assertEqual(sha256(backup), source_hash)
+
+                Lifecycle(
+                    load_release(ROOT), game, ROOT / "modpack/migrations.json",
+                    backup_dir=backups[0].parent.parent,
+                ).remove(all=True)
+
+                self.assertEqual(target.read_bytes(), original)
 
     def test_every_broken_fixed_eye_variant_upgrades_with_backup(self):
         for name, fixed_eye_hash in FIXED_EYE_GAME_SHA256.items():
@@ -299,7 +438,7 @@ class ShellInstallerTests(unittest.TestCase):
                 backups = list((package / "installer/backups").glob("shell-*/installation.tsv"))
                 self.assertEqual(len(backups), 1)
                 backup = backups[0].parent / "files/game/sys/game.dll"
-                if name == "1111":
+                if name == "11111":
                     self.assertFalse(backup.exists())
                 else:
                     self.assertEqual(backup.read_bytes(), source)
@@ -499,8 +638,8 @@ class ShellSelectionTests(unittest.TestCase):
             [record for record in records if record[0] == "install-mods"],
             [["install-mods", "-", " ".join(self.component_ids)]],
         )
-        self.assertEqual(len([record for record in records if record[0] == "variant"]), 16)
-        self.assertEqual(len([record for record in records if record[0] == "data"]), 21)
+        self.assertEqual(len([record for record in records if record[0] == "variant"]), 32)
+        self.assertEqual(len([record for record in records if record[0] == "data"]), 22)
 
     def test_install_passes_each_release_component_once_in_order(self):
         result = self.run_install()

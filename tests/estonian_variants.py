@@ -41,7 +41,7 @@ def invert_splices(pristine, changes):
 
 def estonian_binary_images(payload):
     payload = Path(payload)
-    game = invert_splices((payload / "game-0000.dll").read_bytes(), ESTONIAN_GAME_CHANGES)
+    game = invert_splices((payload / "game-00000.dll").read_bytes(), ESTONIAN_GAME_CHANGES)
     dx8 = invert_splices((payload / "dx8-stock.dll").read_bytes(), ESTONIAN_DX8_CHANGES)
     assert len(game) == ESTONIAN_GAME_LENGTH
     assert len(dx8) == ESTONIAN_DX8_LENGTH

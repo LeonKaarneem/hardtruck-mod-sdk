@@ -1,12 +1,12 @@
-# Hard Truck: 18 Wheels of Steel - Modern 0.3.0
+# Hard Truck: 18 Wheels of Steel - Modern 0.3.1
 
-A quality-of-life mod for **18 Wheels of Steel: Hard Truck v1.2** (SCS Software, 2002). The supported player package is `HardTruckModern-0.3.0.zip`: it installs manifest-owned data and registered binary components with backups and uninstall support, without requiring Python. **No original game executable or DLL is shipped.** The included frozen `htmod.exe` normalizes recognized installed binaries and builds the selected current variants locally; only the user's actual incoming files are backed up.
+A quality-of-life mod for **18 Wheels of Steel: Hard Truck v1.2** (SCS Software, 2002). The supported player package is `HardTruckModern-0.3.1.zip`: it installs manifest-owned data and registered binary components with backups and uninstall support, without requiring Python. **No original game executable or DLL is shipped.** The included frozen `htmod.exe` normalizes recognized installed binaries and builds the selected current variants locally; only the user's actual incoming files are backed up.
 
 > **Start a new profile after installing definition changes.** Existing saves are version-checked against those definitions and will not load. Setup preserves save files but cannot migrate them; back up `game/usr/save/` first.
 
 ## Install on Windows
 
-1. Extract `HardTruckModern-0.3.0.zip` completely.
+1. Extract `HardTruckModern-0.3.1.zip` completely.
 2. Close the game and run `Setup.bat` in the extracted folder.
 3. Choose **Install all**, or **Choose components** for a custom install.
 4. Setup checks Steam libraries, common Program Files/GOG locations, and previous installations. Confirm a detected folder, choose from the numbered list, or enter the folder containing `prism3d.exe` manually.
@@ -41,14 +41,23 @@ Every entry is processed to replace username, computer name, home/game/package p
 | `physics` | Reduces shoulder/tunnel-edge dead stops, velocity snap, and trailer-mass error | No |
 | `ai` | Fixes menu/demo traffic despawn cleanup and its log spam/pool leak | No |
 | `ui_keyboard` | Tab/Shift+Tab focus navigation and Enter activation in native menus | No |
+| `windows_cursor_input` | Absolute pause-menu input and captured input on resume | No |
 | `frame_cap` | Absolute-deadline 60 FPS engine cap using the existing engine clock | No |
+| `ui_cursor` | Controls-scaled relative software-cursor movement | No |
+| `windows_cursor` | Absolute Windows screen coordinates for menu navigation | No |
 | `dx8_vsync` | Native DX8 vsync for the stock renderer | No |
 
-With Configuration installed, the main menu shows **Hard Truck Modern 0.3.0** at lower right. The native Set Up Company screen also identifies the unofficial mod and lists the components enabled by the completed installation without moving stock controls. All five native Credits pages retain their stock content and add persistent **Hard Truck Modern** and **MOD SDK: LeonKaarneem** lines below it.
+With Configuration installed, the main menu shows **Hard Truck Modern 0.3.1** at lower right. The native Set Up Company screen also identifies the unofficial mod and lists the components enabled by the completed installation without moving stock controls. All five native Credits pages retain their stock content and add persistent **Hard Truck Modern** and **MOD SDK: LeonKaarneem** lines below it.
 
 ## Controls and display
 
 Press `~` to open the console. With `config` and `ui_keyboard` installed, Tab and Shift+Tab move through native menu controls, Enter activates the focused control, and Left/Right adjusts focused sliders. The main menu uses larger text and targets; Options Graphics/Sound/Controls selectors use larger text, `>` keyboard-focus cues, and `[x]` selected-page cues without enlarged targets. Quick Setup has a dark information panel and a larger OK target. These changes are scoped: dense option rows and HUD text retain their stock presentation.
+
+Fresh configurations use `m_sensitivity "0.500000"`. Upgrades and reinstalls preserve a valid existing sensitivity and use `0.500000` for missing or readable malformed values. An unreadable existing config is rejected before changes because its exact backup cannot be guaranteed. Controls changes remain pending until Apply; Cancel discards pending changes.
+
+Controls supports `m_sensitivity` values from 0.05 through 5.00 in 0.01 steps. By implementation, camera yaw uses relative device units without display-DPI, Windows-scaling, window-size, or renderer compensation; native Windows scaling and physical high-DPI behavior remain pending verification. With `ui_cursor` installed, the same setting scales relative virtual-cursor travel before the engine's unchanged workspace conversion and hit testing. Absolute Windows pointer coordinates remain 1:1.
+
+The default-enabled `windows_cursor` component requires `config` and `windows_cursor_input`. Lifecycle rendering selects absolute Windows screen coordinates at startup through `exec windows_cursor.cfg` in `game/usr/config.cfg`; there is no binary startup hook. ESC pause uses absolute input and resumes relative camera input without forcing capture in the main UI. Absolute coordinates are independent of `m_sensitivity`; without `windows_cursor`, relative `ui_cursor` scaling still occurs exactly once. Clean quit can remove the exec, which lifecycle or reinstall reapplies when needed rather than automatically restoring it through a binary startup hook. Wine/Xvfb verification confirms ESC Cancel and Save-open hit testing, but the nested Save dialog Cancel does not close under Wine and remains a limitation. Native Windows pointer scaling is unverified, and the simulated-4K Wine absolute-click activation limitation also occurs in the stock game.
 
 Key 2 selects the mouse-orbit chase camera; keys 1 and 3–7 retain their stock camera roles. F6 teleports to service, F7 to gas, F8 to a weigh station, F9 toggles the debug camera, F10 toggles tickets, and F12 takes a screenshot.
 
@@ -60,7 +69,7 @@ Widescreen is Vert- (cropped vertically). For the original field of view, use a 
 
 ## Linux / Wine
 
-Use a 64-bit Wine prefix (required for the 64-bit patcher; it still runs the 32-bit game) and install the game normally. Extract `HardTruckModern-0.3.0.zip`, then run the generated install-all script with the folder containing `prism3d.exe`:
+Use a 64-bit Wine prefix (required for the 64-bit patcher; it still runs the 32-bit game) and install the game normally. Extract `HardTruckModern-0.3.1.zip`, then run the generated install-all script with the folder containing `prism3d.exe`:
 
 ```sh
 ./INSTALL.sh "/path/to/18 Wheels of Steel Hard Truck"
@@ -93,9 +102,10 @@ All active additions use manifests and the static SDK registry. The retired raw-
 See **`sdk/README.md`** for data mods, operand patches, code hooks, dependencies/conflicts, tests, live smokes, and release packaging. Registered binary components can be inspected or reversed on a backed-up test game:
 
 ```sh
-python3 tools/htmod.py check --game-dir "/path/to/game" --mod config --mod camera --mod physics --mod ai --mod ui_keyboard
-python3 tools/htmod.py restore --game-dir "/path/to/game" --mod config --mod camera --mod physics --mod ai --mod ui_keyboard
+python3 tools/htmod.py check --game-dir "/path/to/game" --mod config --mod camera --mod physics --mod ai --mod ui_keyboard --mod windows_cursor_input
+python3 tools/htmod.py restore --game-dir "/path/to/game" --mod config --mod camera --mod physics --mod ai --mod ui_keyboard --mod windows_cursor_input
 python3 tools/htmod.py restore --game-dir "/path/to/game" --mod dx8_vsync
+python3 tools/htmod.py restore --game-dir "/path/to/game" --mod ui_cursor
 python3 tools/htmod.py restore --game-dir "/path/to/game" --mod frame_cap
 ```
 

@@ -8,7 +8,7 @@ You must own a legal copy of the game. The modpack does not include the game, an
 
 ## Windows installation
 
-1. Extract `HardTruckModern-0.3.0.zip` completely and close the game.
+1. Extract `HardTruckModern-0.3.1.zip` completely and close the game.
 2. Run `Setup.bat` in the extracted folder.
 3. Choose **Install all** for the complete modpack, or **Choose components** to answer a prompt for each component.
 4. Setup checks Steam libraries, common Program Files/GOG locations, and previous installations. Confirm a detected folder, select one from the numbered list, or manually enter the folder containing `prism3d.exe`.
@@ -32,7 +32,10 @@ The Quick Setup information panel lists the components enabled by the completed 
 | Physics | Fewer shoulder/tunnel-edge dead stops and corrected trailer mass | No |
 | AI | Traffic despawn cleanup and reduced log spam | No |
 | Keyboard navigation | Tab focus, Enter activation, and keyboard-adjusted sliders | No |
+| Windows cursor pause input | Absolute pause-menu input and captured input on resume | No |
 | 60 FPS cap | Absolute-deadline engine frame cap for high-FPS physics stability | No |
+| Software cursor sensitivity | Controls-scaled relative software-cursor movement | No |
+| Windows cursor | Absolute Windows screen coordinates for menu navigation | No |
 | DX8 vsync | Native vsync for the stock DirectX 8 renderer | No |
 
 ## Controls and display
@@ -42,6 +45,9 @@ The Quick Setup information panel lists the components enabled by the completed 
 - `F6` teleports to service, `F7` to gas, and `F8` to a weigh station.
 - `F9` toggles the debug camera, `F10` toggles tickets, and `F12` takes a screenshot.
 - Tab and Shift+Tab move through native menu controls, Enter activates the focused control, and Left/Right adjusts focused sliders.
+- Fresh configurations use `m_sensitivity "0.500000"`. Upgrades and reinstalls preserve a valid existing sensitivity and use `0.500000` for missing or readable malformed values. An unreadable existing config is rejected before changes because its exact backup cannot be guaranteed. Controls changes remain pending until Apply; Cancel discards pending changes.
+- Controls supports `m_sensitivity` values from 0.05 through 5.00 in 0.01 steps. By implementation, camera yaw uses relative device units without display-DPI, Windows-scaling, window-size, or renderer compensation; native Windows scaling and physical high-DPI behavior remain pending verification. With **Software cursor sensitivity** installed, the same setting scales relative virtual-cursor travel before the engine's unchanged workspace conversion and hit testing. Absolute Windows pointer coordinates remain 1:1.
+- The default-enabled **Windows cursor** component requires Configuration and **Windows cursor pause input**. Lifecycle rendering selects absolute Windows screen coordinates at startup through `exec windows_cursor.cfg` in `game/usr/config.cfg`; there is no binary startup hook. ESC pause uses absolute input and resumes relative camera input without forcing capture in the main UI. Absolute coordinates are independent of `m_sensitivity`; without Windows cursor, relative software-cursor scaling still occurs exactly once when Software cursor sensitivity is selected. Clean quit can remove the exec, which lifecycle or reinstall reapplies when needed rather than automatically restoring it through a binary startup hook. Wine/Xvfb verification confirms ESC Cancel and Save-open hit testing, but the nested Save dialog Cancel does not close under Wine and remains a limitation. Native Windows pointer scaling is unverified, and the simulated-4K Wine absolute-click activation limitation also occurs in the stock game.
 
 The default **60 FPS cap** uses an absolute engine-clock deadline to avoid the original high-frame-rate physics bugs without changing physics timing. It busy-waits when a frame is early. Renderer vsync is optional; use either d3d8to9 or the native DX8 vsync component, not both. Widescreen uses Vert-; use a 4:3 resolution with GPU aspect-ratio scaling for the original field of view.
 

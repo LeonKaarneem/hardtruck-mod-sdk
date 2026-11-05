@@ -37,7 +37,7 @@ class LifecycleRecoveryTests(ApplyFixture):
             with self.subTest(state=state):
                 shutil.rmtree(self.game)
                 self.game.mkdir()
-                self.write_target("prism3d.exe", (self.payload / "prism3d-cap.exe").read_bytes())
+                self.write_target("prism3d.exe", (self.payload / "prism3d-cap_cursor.exe").read_bytes())
                 result, generation = self.apply_camera()
                 journal = self.journal(generation)
                 journal["status"] = state
@@ -126,6 +126,56 @@ class LifecycleRecoveryTests(ApplyFixture):
             self.assertEqual((self.game / destination).read_bytes(), content)
         self.assertEqual(self.journal(generation)["status"], "recovered")
 
+    def test_recovery_before_and_after_selective_retained_config_rewrite_restores_selected_state(self):
+        destination = "game/usr/config.cfg"
+        component = "game/usr/windows_cursor.cfg"
+        quick_setup = "game/usr/ui/cosetup.sc"
+        self.write_target("prism3d.exe", (self.payload / "prism3d-stock.exe").read_bytes())
+        self.write_target("game/sys/game.dll", self.game_variants["0000"])
+        self.write_target("sys/dx8.dll", self.dx8["stock"])
+        installed = self.service().apply(requested=("windows_cursor",), exact=True)
+        self.assertEqual(installed.status, "installed", installed.errors)
+        selected = {
+            path: (self.game / path).read_bytes()
+            for path in (destination, component, quick_setup)
+        }
+        removed = self.service().remove(requested=("windows_cursor",))
+        generation = self.game / ".htmod/backups" / removed.transaction_id
+        completed = self.journal(generation)
+        retained_config = (self.game / destination).read_bytes()
+        retained_quick_setup = (self.game / quick_setup).read_bytes()
+
+        for phase in ("before_config_rewrite", "after_config_rewrite"):
+            with self.subTest(phase=phase):
+                journal = json.loads(json.dumps(completed))
+                journal["status"] = "in_progress"
+                operations = {
+                    operation["destination"]: operation
+                    for operation in journal["operations"]
+                }
+                operations[component]["status"] = "removed"
+                if phase == "before_config_rewrite":
+                    self.write_target(destination, selected[destination])
+                    self.write_target(quick_setup, selected[quick_setup])
+                    operations[destination]["status"] = "prepared"
+                    operations[quick_setup]["status"] = "prepared"
+                else:
+                    self.write_target(destination, retained_config)
+                    self.write_target(quick_setup, retained_quick_setup)
+                    operations[destination]["status"] = "replaced"
+                    operations[quick_setup]["status"] = "in_progress"
+                (self.game / component).unlink(missing_ok=True)
+                self.write_journal(generation, journal)
+
+                recovered = self.service().recover(removed.transaction_id)
+
+                self.assertEqual(recovered.status, "recovered", recovered.errors)
+                for path, expected in selected.items():
+                    self.assertEqual((self.game / path).read_bytes(), expected, path)
+                config = (self.game / destination).read_bytes()
+                self.assertEqual(config.count(b"exec windows_cursor.cfg\r\n"), 1)
+                self.assertNotIn(b"exec windows_cursor.cfg\n", config)
+
     def test_recovery_refuses_externally_modified_content_and_retains_evidence(self):
         result, generation = self.apply_camera()
         self.write_target("game/sys/game.dll", b"external user edit")
@@ -139,7 +189,7 @@ class LifecycleRecoveryTests(ApplyFixture):
         self.assertEqual(recovered.status, "partial")
         self.assertFalse(recovered.no_op)
         self.assertEqual((self.game / "game/sys/game.dll").read_bytes(), b"external user edit")
-        self.assertEqual((self.game / "prism3d.exe").read_bytes(), (self.payload / "prism3d-cap.exe").read_bytes())
+        self.assertEqual((self.game / "prism3d.exe").read_bytes(), (self.payload / "prism3d-cap_cursor.exe").read_bytes())
         evidence = self.journal(generation)
         self.assertEqual(evidence["status"], "partial")
         self.assertEqual(evidence["operations"][0]["status"], "rollback_failed")
@@ -152,7 +202,7 @@ class LifecycleRecoveryTests(ApplyFixture):
             with self.subTest(case=case):
                 shutil.rmtree(self.game)
                 self.game.mkdir()
-                self.write_target("prism3d.exe", (self.payload / "prism3d-cap.exe").read_bytes())
+                self.write_target("prism3d.exe", (self.payload / "prism3d-cap_cursor.exe").read_bytes())
                 result, generation = self.apply_camera()
                 journal = self.journal(generation)
                 journal["status"] = "in_progress"

@@ -13,7 +13,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sdk"))
 
-from htmod.migration import generate_splices, normalize_to_pristine
+from htmod.migration import encode_catalog, generate_splices, normalize_to_pristine
 
 
 TARGET = "game/sys/game.dll"
@@ -24,7 +24,7 @@ def digest(data):
 
 
 def encoded(catalog):
-    return (json.dumps(catalog, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    return encode_catalog(catalog)
 
 
 class MigrationAddTests(unittest.TestCase):

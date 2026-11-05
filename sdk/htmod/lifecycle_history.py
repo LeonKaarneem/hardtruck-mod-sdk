@@ -195,7 +195,15 @@ def _journal_entries(generation, allowed_destinations):
         raise PatchError("unsupported lifecycle journal evidence")
     if value.get("transaction_id") != generation.name:
         raise PatchError("lifecycle journal transaction ID does not match its generation")
-    if value.get("kind", "apply") != "apply" or value.get("status") not in ACTIVE_JOURNAL_STATUSES:
+    kind = value.get("kind", "apply")
+    status = value.get("status")
+    apply_history = kind == "apply" and status in ACTIVE_JOURNAL_STATUSES
+    selective_history = (
+        kind == "remove"
+        and value.get("mode") == "selective"
+        and status in {"removed", "partial"}
+    )
+    if not apply_history and not selective_history:
         return ()
     operations = value.get("operations")
     if not isinstance(operations, list):
@@ -205,6 +213,10 @@ def _journal_entries(generation, allowed_destinations):
     for record in operations:
         if not isinstance(record, dict):
             raise PatchError("lifecycle journal operation must be an object")
+        if selective_history and record.get("action") != "replace":
+            continue
+        if apply_history and record.get("action") not in {"write", "replace"}:
+            continue
         if record.get("status") in {"rolled_back", "recovered"}:
             continue
         entry = _entry(

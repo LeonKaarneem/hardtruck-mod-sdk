@@ -49,7 +49,7 @@ class LifecycleTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         self.game = self.root / "game dir"
         self.game.mkdir()
-        self.write_target("prism3d.exe", (self.payload / "prism3d-cap.exe").read_bytes())
+        self.write_target("prism3d.exe", (self.payload / "prism3d-cap_cursor.exe").read_bytes())
 
     def write_target(self, target, data):
         path = self.game / target
@@ -109,7 +109,7 @@ class LifecycleTests(unittest.TestCase):
                 self.assertEqual(target.sha256, sha256(data))
                 self.assertEqual(target.variant, name)
                 self.assertEqual(target.components, self.release.game_variants[name].components)
-                for mod_id in ("camera", "physics", "ai", "ui_keyboard"):
+                for mod_id in ("camera", "physics", "ai", "ui_keyboard", "windows_cursor_input"):
                     expected = "installed" if mod_id in target.components else "not_installed"
                     self.assertEqual(self.component(report, mod_id).state, expected)
 
@@ -117,7 +117,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertIn(sha256(self.game_variants["0000"]), self.release.legacy_game_sha256)
         self.write_target("game/sys/game.dll", self.game_variants["0000"])
         target = self.target(self.status(), "game/sys/game.dll")
-        self.assertEqual((target.state, target.variant, target.components), ("current", "0000", ()))
+        self.assertEqual((target.state, target.variant, target.components), ("current", "00000", ()))
 
     def test_both_dx8_states_map_exact_membership(self):
         for name, components in (("stock", ()), ("vsync", ("dx8_vsync",))):
@@ -137,7 +137,7 @@ class LifecycleTests(unittest.TestCase):
         report = self.status()
         target = self.target(report, "game/sys/game.dll")
         self.assertEqual((target.state, target.variant, target.components), ("legacy", None, None))
-        for mod_id in ("camera", "physics", "ai", "ui_keyboard"):
+        for mod_id in ("camera", "physics", "ai", "ui_keyboard", "windows_cursor_input"):
             self.assertEqual(self.component(report, mod_id).state, "unknown")
 
     def test_estonian_has_migration_state_without_membership(self):
@@ -149,7 +149,7 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual((status.state, status.variant, status.components), ("migration", None, None))
 
     def test_unknown_truncated_and_appended_are_foreign_and_missing_is_valid(self):
-        current = self.game_variants["1111"]
+        current = self.game_variants["11111"]
         for name, data in (
             ("unknown", b"unknown"),
             ("truncated", current[:-1]),
@@ -184,10 +184,12 @@ class LifecycleTests(unittest.TestCase):
         self.assertIsNone(config.target)
         self.assertTrue(all(item.state == "missing" and item.actual_sha256 is None for item in config.files))
         config_path = self.release.mods["config"].files[0].destination
-        expected_config = sha256(self.data_bytes["config"][config_path])
+        expected_config = sha256(materialize_data_bytes(
+            self.release, ("frame_cap", "ui_cursor"),
+        )["config"][config_path])
         self.assertEqual(config.files[0].expected_sha256, expected_config)
 
-        self.write_target("game/sys/game.dll", self.game_variants["1111"])
+        self.write_target("game/sys/game.dll", self.game_variants["11111"])
         self.write_target("sys/dx8.dll", self.dx8["vsync"])
         self.write_data()
         report = self.status()
@@ -301,7 +303,7 @@ class LifecycleTests(unittest.TestCase):
             self.release,
             game_variants={
                 name: self.release.game_variants[name]
-                for name in ("0000", "0001", "0010")
+                for name in ("00000", "00001", "00010")
             },
         )
         self.write_target("game/sys/game.dll", self.game_variants["0000"])
@@ -321,7 +323,7 @@ class LifecycleTests(unittest.TestCase):
         change = additive.binary_changes[0]
         self.assertEqual(change.target, "game/sys/game.dll")
         self.assertEqual(change.action, "replace")
-        self.assertEqual(change.variant, "0011")
+        self.assertEqual(change.variant, "00011")
         self.assertEqual(change.components, ("camera", "physics"))
         self.assertEqual(change.source_sha256, sha256(self.game_variants["0000"]))
         self.assertEqual(change.expected_sha256, sha256(self.game_variants["0011"]))
@@ -330,7 +332,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(exact.mode, "exact")
         self.assertEqual(exact.selected, ("physics",))
         self.assertEqual(len(exact.binary_changes), 1)
-        self.assertEqual(exact.binary_changes[0].variant, "0010")
+        self.assertEqual(exact.binary_changes[0].variant, "00010")
         self.assertEqual(exact.binary_changes[0].expected_sha256, sha256(self.game_variants["0010"]))
 
     def test_additive_binary_from_legacy_or_estonian_requires_exact(self):
@@ -342,7 +344,7 @@ class LifecycleTests(unittest.TestCase):
                     self.plan(("camera",))
                 plan = self.plan(("camera",), exact=True)
                 game_change = next(change for change in plan.binary_changes if change.target == "game/sys/game.dll")
-                self.assertEqual(game_change.variant, "0001")
+                self.assertEqual(game_change.variant, "00001")
                 self.assertEqual(game_change.source_sha256, sha256(data))
                 self.assertEqual(game_change.expected_sha256, sha256(self.game_variants["0001"]))
 
@@ -352,7 +354,7 @@ class LifecycleTests(unittest.TestCase):
         plan = self.plan((), exact=True)
         game_change = next(change for change in plan.binary_changes if change.target == "game/sys/game.dll")
         dx8_change = next(change for change in plan.binary_changes if change.target == "sys/dx8.dll")
-        self.assertEqual((game_change.variant, game_change.components), ("0000", ()))
+        self.assertEqual((game_change.variant, game_change.components), ("00000", ()))
         self.assertEqual((dx8_change.variant, dx8_change.components), ("stock", ()))
 
     def test_data_only_additive_plan_leaves_unknown_binaries_untouched(self):
@@ -374,6 +376,9 @@ class LifecycleTests(unittest.TestCase):
 
     def test_modified_data_is_repaired_only_when_selected(self):
         self.write_data()
+        (self.game / "game/usr/windows_cursor.cfg").unlink()
+        config = self.game / "game/usr/config.cfg"
+        config.write_bytes(config.read_bytes().replace(b"exec windows_cursor.cfg\r\n", b""))
         self.write_target("game/sys/game.dll", self.game_variants["0001"])
         self.write_target("sys/dx8.dll", self.dx8["stock"])
         destination = self.release.mods["handling_defs"].files[0].destination
@@ -382,8 +387,12 @@ class LifecycleTests(unittest.TestCase):
         additive = self.plan(("camera",))
         self.assertEqual(additive.data_changes, ())
         exact = self.plan(("camera",), exact=True)
-        self.assertEqual(exact.data_changes, ())
-        self.assertTrue(all(change.action == "write" for change in exact.data_changes))
+        modified = next(change for change in exact.data_changes if change.path == destination)
+        self.assertEqual(modified.action, "skip_modified")
+        self.assertTrue(all(
+            change.action == "delete"
+            for change in exact.data_changes if change.path != destination
+        ))
 
         repaired = self.plan(("handling_defs",))
         self.assertEqual(len(repaired.data_changes), 1)
@@ -395,7 +404,7 @@ class LifecycleTests(unittest.TestCase):
 
     def test_matching_additive_and_exact_plans_are_no_op(self):
         self.write_data()
-        self.write_target("game/sys/game.dll", self.game_variants["1111"])
+        self.write_target("game/sys/game.dll", self.game_variants["11111"])
         self.write_target("sys/dx8.dll", self.dx8["vsync"])
         additive = self.plan()
         self.assertTrue(additive.no_op)
@@ -433,7 +442,7 @@ class LifecycleTests(unittest.TestCase):
         from htmod import cli
 
         self.write_data()
-        self.write_target("game/sys/game.dll", self.game_variants["1111"])
+        self.write_target("game/sys/game.dll", self.game_variants["11111"])
         self.write_target("sys/dx8.dll", self.dx8["vsync"])
         before = self.tree_hashes()
         stdout = io.StringIO()
@@ -532,7 +541,7 @@ class LifecycleTests(unittest.TestCase):
                 [{
                     "target": "game/sys/game.dll",
                     "action": "replace",
-                    "variant": "0001",
+                    "variant": "00001",
                     "components": ["camera"],
                     "source_sha256": sha256(self.game_variants["0000"]),
                     "expected_sha256": sha256(self.game_variants["0001"]),

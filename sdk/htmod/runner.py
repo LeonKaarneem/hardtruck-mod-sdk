@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 
 from . import registry
+from .config import CONFIG_DESTINATION, render_config
 from .errors import PatchError
 from .patch import PatchRunner
 from .quick_setup import QUICK_SETUP_DESTINATION, render_quick_setup
@@ -21,7 +22,7 @@ def verify_pristine_images(release, images):
             )
 
 
-def materialize_data_bytes(release, selected=None):
+def materialize_data_bytes(release, selected=None, existing_config=None):
     selected = tuple(release.mods) if selected is None else tuple(selected)
     components = {}
     for mod in release.mods.values():
@@ -32,6 +33,8 @@ def materialize_data_bytes(release, selected=None):
             content = mod.source_path(record).read_bytes()
             for transform in record.transforms:
                 content = registry.TRANSFORMS[transform](content)
+            if record.destination == CONFIG_DESTINATION:
+                content = render_config(content, existing_config, selected)
             if record.destination == QUICK_SETUP_DESTINATION:
                 content = render_quick_setup(content, selected)
             files[record.destination] = content
@@ -95,7 +98,7 @@ def load_binary_mods(release, mod_ids):
 
 
 def matches_exact_recognized_state(data, target, target_mods, pristine_sha256):
-    if len(target_mods) > 4:
+    if len(target_mods) > 5:
         raise PatchError(f"target '{target}' has too many selected mods for bounded exact-state recognition")
     restored = {target: bytearray(data)}
     try:

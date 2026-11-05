@@ -38,7 +38,7 @@ class DLLFreeReleaseTests(unittest.TestCase):
         manifest = json.loads((payload / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["schema_version"], 3)
         self.assertNotIn("legacy_game_sha256", manifest)
-        self.assertEqual(len(manifest["game_variants"]), 16)
+        self.assertEqual(len(manifest["game_variants"]), 32)
         for record in manifest["game_variants"].values():
             self.assertNotIn("file", record)
             self.assertEqual(set(record), {"sha256", "components"})
@@ -73,7 +73,7 @@ class DLLFreeReleaseTests(unittest.TestCase):
         prism3d_records = build_windows_release.build_prism3d_payloads(
             build_windows_release.default_test_base_file(Path("prism3d.exe"))
         )
-        self.assertEqual(len(variants), 16)
+        self.assertEqual(len(variants), 32)
         self.assertTrue(all(set(record) == {"sha256", "components"} for record in variants.values()))
         self.assertTrue(all(set(record) == {"sha256"} for record in dx8_records.values()))
         self.assertTrue(all(set(record) == {"sha256"} for record in prism3d_records.values()))
@@ -215,7 +215,7 @@ class DLLFreeReleaseTests(unittest.TestCase):
             build_windows_release.default_test_base_file(Path("game/sys/game.dll"))
         )
         cases = (
-            ("current", variants["1111"]["sha256"]),
+            ("current", variants["11111"]["sha256"]),
             ("historical", release.legacy_game_sha256[1]),
             ("estonian-game", ESTONIAN_GAME_SHA256),
             ("dx8-stock", build_windows_release.PRISTINE_DX8_SHA256),
