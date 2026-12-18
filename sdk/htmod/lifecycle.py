@@ -446,6 +446,7 @@ def build_plan(release, game_dir, catalog, requested, exact=False):
             ))
 
     binary_changes = []
+    unusable = []
     for target, detail in details.items():
         desired = tuple(
             mod_id for mod_id, mod in release.mods.items()
@@ -460,10 +461,16 @@ def build_plan(release, game_dir, catalog, requested, exact=False):
             raise PatchError(
                 f"target '{target}' binary reconstruction requires --exact"
             )
-        if status.state in {"missing", "foreign"}:
-            raise PatchError(
-                f"target '{target}' has no recognized source for binary reconstruction"
+        if status.state == "missing":
+            unusable.append(f"target '{target}' is missing and cannot be reconstructed")
+            continue
+        if status.state == "foreign":
+            unusable.append(
+                f"target '{target}' is not a recognized game file "
+                f"(SHA-256 {status.sha256}, {len(_read_regular(root, target))} bytes) "
+                "and cannot be used for binary reconstruction"
             )
+            continue
         final = next((record for record in detail["current"] if record[1] == desired), None)
         if final is None:
             raise PatchError(f"target '{target}' final selection is not a curated variant")
@@ -475,6 +482,8 @@ def build_plan(release, game_dir, catalog, requested, exact=False):
             status.sha256,
             expected_sha256,
         ))
+    if unusable:
+        raise PatchError("; ".join(unusable))
 
     return Plan(
         "exact" if exact else "additive",

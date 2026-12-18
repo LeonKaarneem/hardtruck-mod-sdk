@@ -374,6 +374,30 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(PatchError, "foreign|source|reconstruct"):
             self.plan(("camera",), exact=True)
 
+    def test_unrecognized_binaries_are_reported_together_with_hash_and_size(self):
+        self.write_target("game/sys/game.dll", b"foreign")
+        self.write_target("sys/dx8.dll", b"other")
+        with self.assertRaises(PatchError) as raised:
+            self.plan(("camera", "dx8_vsync"), exact=True)
+        message = str(raised.exception)
+        self.assertIn(
+            f"target 'game/sys/game.dll' is not a recognized game file "
+            f"(SHA-256 {sha256(b'foreign')}, 7 bytes)",
+            message,
+        )
+        self.assertIn(
+            f"target 'sys/dx8.dll' is not a recognized game file "
+            f"(SHA-256 {sha256(b'other')}, 5 bytes)",
+            message,
+        )
+        self.assertNotIn("prism3d.exe", message)
+
+    def test_missing_binary_is_reported_as_missing(self):
+        with self.assertRaisesRegex(
+            PatchError, "target 'game/sys/game.dll' is missing and cannot be reconstructed",
+        ):
+            self.plan(("camera",), exact=True)
+
     def test_modified_data_is_repaired_only_when_selected(self):
         self.write_data()
         (self.game / "game/usr/windows_cursor.cfg").unlink()

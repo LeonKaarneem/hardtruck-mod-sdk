@@ -616,7 +616,8 @@ function Invoke-LifecyclePlan {
         $output = @(& wine $patcher @arguments)
     }
     if ($LASTEXITCODE -ne 0) {
-        throw "Frozen lifecycle planning failed; no files were changed. $($output -join ' ')"
+        $hint = "If a game file is reported above as missing or not recognized, restore the original v1.2 files (Steam: Properties > Installed Files > Verify integrity of game files), remove other mods or DLL wrappers, and run Setup again. If it still fails, report the listed SHA-256 values and sizes at https://github.com/LeonKaarneem/hardtruck-mod-sdk/issues."
+        throw "Frozen lifecycle planning failed; no files were changed. $($output -join ' ') $hint"
     }
     try {
         $parsed = @(($output -join [Environment]::NewLine) | ConvertFrom-Json)
