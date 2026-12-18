@@ -10,7 +10,7 @@ Player packages remain Python-free: users extract the ZIP and run `Setup.bat`, o
 | Pinned real binary fixtures | Provide canonical v1.2 `prism3d.exe`, `game/sys/game.dll`, and `sys/dx8.dll` under `test-base`, or set `HTMOD_TEST_BASE` to that root. These files are test inputs, never package content. |
 | Real frozen patcher | Set `HTMOD_TEST_PATCHER_EXE=/path/to/htmod.exe`. Real execution also needs Wine and `winepath` at the paths used by the tests. Shell installer tests use the same variable. |
 | PowerShell installer | Install PowerShell 7 and set `PWSH=/path/to/pwsh` when it is not on `PATH`. Runtime cases also need `HTMOD_TEST_PATCHER_EXE` or `HTMOD_RELEASE_ZIP`. |
-| Exact release ZIP | Set `HTMOD_RELEASE_ZIP=/path/to/HardTruckModern-0.3.1.zip`. PowerShell and shell tests fresh-extract and exercise that exact ZIP, including its bundled patcher. |
+| Exact release ZIP | Set `HTMOD_RELEASE_ZIP=/path/to/HardTruckModern-0.3.2.zip`. PowerShell and shell tests fresh-extract and exercise that exact ZIP, including its bundled patcher. |
 | Live Wine smokes | Use a disposable full game, a fresh dedicated Wine prefix, Wine with 32-bit application support, Xvfb, openbox, xdotool, scrot, and Python 3. Visual review is still required. |
 
 Run the standard suite from the repository root:
@@ -22,7 +22,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 Run an exact-ZIP suite with all available installer runtimes selected explicitly:
 
 ```sh
-PWSH=/path/to/pwsh HTMOD_RELEASE_ZIP=/path/to/HardTruckModern-0.3.1.zip \
+PWSH=/path/to/pwsh HTMOD_RELEASE_ZIP=/path/to/HardTruckModern-0.3.2.zip \
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 ```
 
