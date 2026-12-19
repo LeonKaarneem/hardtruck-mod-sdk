@@ -16,7 +16,16 @@ from .manifest import Selection
 from .migration import normalize_to_pristine
 from .patch import PatchRunner, PatchState
 from .quick_setup import QUICK_SETUP_DESTINATION
-from .runner import load_binary_mods, materialize_data_bytes, verify_pristine_images
+from .runner import (
+    adaptive_base,
+    load_binary_mods,
+    materialize_data_bytes,
+    resolve_base,
+    unmatched_mods,
+    verify_pristine_images,
+)
+
+KNOWN_MEMBERSHIP = ("current", "adaptive")
 
 
 def _membership(value):
@@ -248,6 +257,18 @@ def _current_states(release, target, pristine):
     return states
 
 
+def _final_state(release, target, detail, desired):
+    if detail["status"].state != "adaptive":
+        return next((record for record in detail["current"] if record[1] == desired), None)
+    mod_ids = tuple(
+        mod_id for mod_id, mod in release.mods.items()
+        if mod.kind == "binary" and mod.target == target
+    )
+    mods = load_binary_mods(release, mod_ids)
+    data = _apply_selection(release, target, detail["pristine"], desired, mods)
+    return "adaptive", desired, hashlib.sha256(data).hexdigest()
+
+
 def _inspect(release, game_dir, catalog, selected=None):
     root = _game_root(game_dir)
     targets = []
@@ -265,9 +286,16 @@ def _inspect(release, game_dir, catalog, selected=None):
         except (KeyError, TypeError) as error:
             raise PatchError(f"migration catalog has no target '{target}'") from error
         if actual_sha256 not in sources:
-            status = BinaryTargetStatus(target, "foreign", actual_sha256, None, None)
+            adapted = adaptive_base(release, target, data)
+            if adapted is None:
+                status = BinaryTargetStatus(target, "foreign", actual_sha256, None, None)
+                targets.append(status)
+                details[target] = {"status": status, "pristine": None, "current": ()}
+                continue
+            base, components = adapted
+            status = BinaryTargetStatus(target, "adaptive", actual_sha256, "adaptive", components)
             targets.append(status)
-            details[target] = {"status": status, "pristine": None, "current": ()}
+            details[target] = {"status": status, "pristine": base, "current": ()}
             continue
         pristine = normalize_to_pristine(data, target, catalog)
         verify_pristine_images(release, {target: pristine})
@@ -292,7 +320,7 @@ def _inspect(release, game_dir, catalog, selected=None):
     )
     inferred = []
     for target in targets:
-        if target.state == "current":
+        if target.state in KNOWN_MEMBERSHIP:
             inferred.extend(target.components)
     for mod in release.mods.values():
         if mod.kind != "data":
@@ -353,7 +381,7 @@ def _inspect(release, game_dir, catalog, selected=None):
         target = target_by_name[mod.target]
         if target.state == "missing":
             state = "missing"
-        elif target.state == "current":
+        elif target.state in KNOWN_MEMBERSHIP:
             state = "installed" if mod.id in target.components else "not_installed"
         else:
             state = "unknown"
@@ -453,11 +481,11 @@ def build_plan(release, game_dir, catalog, requested, exact=False):
             if mod_id in selected_set and mod.kind == "binary" and mod.target == target
         )
         status = detail["status"]
-        if status.state == "current" and status.components == desired:
+        if status.state in KNOWN_MEMBERSHIP and status.components == desired:
             continue
-        if not exact and status.state != "current" and not desired:
+        if not exact and status.state not in KNOWN_MEMBERSHIP and not desired:
             continue
-        if not exact and status.state != "current":
+        if not exact and status.state not in KNOWN_MEMBERSHIP:
             raise PatchError(
                 f"target '{target}' binary reconstruction requires --exact"
             )
@@ -465,13 +493,16 @@ def build_plan(release, game_dir, catalog, requested, exact=False):
             unusable.append(f"target '{target}' is missing and cannot be reconstructed")
             continue
         if status.state == "foreign":
+            data = _read_regular(root, target)
+            unmatched = ", ".join(unmatched_mods(release, target, data)) or "none"
             unusable.append(
                 f"target '{target}' is not a recognized game file "
-                f"(SHA-256 {status.sha256}, {len(_read_regular(root, target))} bytes) "
-                "and cannot be used for binary reconstruction"
+                f"(SHA-256 {status.sha256}, {len(data)} bytes) "
+                "and cannot be used for binary reconstruction; "
+                f"patch sites not matching: {unmatched}"
             )
             continue
-        final = next((record for record in detail["current"] if record[1] == desired), None)
+        final = _final_state(release, target, detail, desired)
         if final is None:
             raise PatchError(f"target '{target}' final selection is not a curated variant")
         variant, components, expected_sha256 = final
@@ -650,7 +681,7 @@ def build_removal_plan(release, game_dir, catalog, requested, cascade_dependents
     removed = set(requested)
     for mod_id in requested:
         mod = release.mods[mod_id]
-        if mod.kind == "binary" and details[mod.target]["status"].state != "current":
+        if mod.kind == "binary" and details[mod.target]["status"].state not in KNOWN_MEMBERSHIP:
             raise PatchError(
                 f"target '{mod.target}' has unknown binary membership; selective removal is blocked"
             )
@@ -727,14 +758,14 @@ def build_removal_plan(release, game_dir, catalog, requested, cascade_dependents
     for target in sorted(affected_targets):
         detail = details[target]
         status = detail["status"]
-        if status.state != "current":
+        if status.state not in KNOWN_MEMBERSHIP:
             raise PatchError(
                 f"target '{target}' has unknown binary membership; selective removal is blocked"
             )
         desired = tuple(mod_id for mod_id in status.components if mod_id not in removed)
         if desired == status.components:
             continue
-        final = next((record for record in detail["current"] if record[1] == desired), None)
+        final = _final_state(release, target, detail, desired)
         if final is None:
             raise PatchError(f"target '{target}' final retained selection is not a curated variant")
         variant, final_components, expected_sha256 = final
@@ -1193,8 +1224,7 @@ def _restore_operation(root, destination, operation, generation):
 
 
 def _stage_binary(release, target, source, change, catalog, staging_root):
-    pristine = normalize_to_pristine(source, target, catalog)
-    verify_pristine_images(release, {target: pristine})
+    pristine, _ = resolve_base(release, target, source, catalog)
     mod_ids = tuple(
         mod_id for mod_id, mod in release.mods.items()
         if mod.kind == "binary" and mod.target == target

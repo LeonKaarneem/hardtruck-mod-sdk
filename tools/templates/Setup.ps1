@@ -1473,6 +1473,13 @@ try {
         if ($newProfile) {
             Write-Warning "Selected components make existing saves incompatible; create a new profile after installation."
         }
+        $adaptiveTargets = @(@($plan.binary_changes) | Where-Object { $null -ne $_ -and [string]$_.variant -eq "adaptive" } | ForEach-Object { [string]$_.target })
+        if ($adaptiveTargets.Count -gt 0) {
+            Write-Warning "Unverified game edition: $($adaptiveTargets -join ', ') is not a known v1.2 file. Its patch locations match, so the selected components will be applied in place and an exact backup is kept for Uninstall. This combination has not been tested."
+            if (-not $NonInteractive -and -not (Read-YesNo "Continue with the unverified edition?" -DefaultYes $true)) {
+                throw "Setup cancelled; no files were changed."
+            }
+        }
         Install-Mods $manifest $plan
     }
     if ($Action -eq "Menu") { exit 2 } else { exit 0 }
