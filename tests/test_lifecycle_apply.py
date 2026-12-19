@@ -230,6 +230,60 @@ class LifecycleApplyTests(ApplyFixture):
                 self.assertEqual(entry["before_sha256"], sha256(source))
                 self.assertEqual(entry["after_sha256"], sha256(self.game_variants["0001"]))
 
+    def unlisted_edition(self):
+        data = bytearray(self.game_variants["0000"])
+        offset = data.index(b"Not selected - c")
+        data[offset:offset + 3] = b"Unk"
+        return bytes(data)
+
+    def test_unlisted_edition_with_matching_patch_sites_is_adapted_and_restored_exactly(self):
+        source = self.unlisted_edition()
+        self.assertNotIn(sha256(source), self.catalog["targets"]["game/sys/game.dll"]["sources"])
+        self.write_target("prism3d.exe", (self.payload / "prism3d-stock.exe").read_bytes())
+        self.write_target("game/sys/game.dll", source)
+        self.write_target("sys/dx8.dll", self.dx8["stock"])
+        target = next(item for item in self.status().targets if item.target == "game/sys/game.dll")
+        self.assertEqual((target.state, target.variant, target.components), ("adaptive", "adaptive", ()))
+
+        plan = self.service().plan(requested=("camera", "physics"), exact=True)
+        change, = plan.binary_changes
+        self.assertEqual((change.target, change.variant), ("game/sys/game.dll", "adaptive"))
+        self.assertEqual(change.components, ("camera", "physics"))
+        result = self.service().apply(requested=("camera", "physics"), exact=True)
+        self.assertEqual(result.status, "installed")
+        installed = (self.game / "game/sys/game.dll").read_bytes()
+        self.assertEqual(sha256(installed), change.expected_sha256)
+        self.assertNotEqual(installed, self.game_variants["0011"])
+        self.assertIn(b"Unk selected - c", installed)
+        target = next(item for item in self.status().targets if item.target == "game/sys/game.dll")
+        self.assertEqual((target.state, target.components), ("adaptive", ("camera", "physics")))
+
+        reduced = self.service().apply(requested=("physics",), exact=True)
+        self.assertEqual(reduced.status, "installed")
+        target = next(item for item in self.status().targets if item.target == "game/sys/game.dll")
+        self.assertEqual((target.state, target.components), ("adaptive", ("physics",)))
+
+        binary = [
+            mod_id for mod_id, mod in self.release.mods.items()
+            if mod.kind == "binary" and mod.target == "game/sys/game.dll"
+        ]
+        removal = self.service().remove(requested=("physics",), cascade_dependents=True)
+        self.assertNotIn(removal.status, ("failed", "rolled_back"))
+        self.assertEqual((self.game / "game/sys/game.dll").read_bytes(), source)
+        self.assertTrue(binary)
+
+    def test_unlisted_edition_with_altered_patch_site_stays_foreign(self):
+        data = bytearray(self.unlisted_edition())
+        site = data.index(bytes.fromhex("d981bc0b0000d881b80b0000"))
+        data[site] ^= 0xFF
+        self.write_target("game/sys/game.dll", bytes(data))
+        self.write_target("sys/dx8.dll", self.dx8["stock"])
+        target = next(item for item in self.status().targets if item.target == "game/sys/game.dll")
+        self.assertEqual(target.state, "foreign")
+        with self.assertRaisesRegex(PatchError, "not a recognized game file"):
+            self.service().plan(requested=("camera",), exact=True)
+        self.assertEqual((self.game / "game/sys/game.dll").read_bytes(), bytes(data))
+
     def test_custom_backup_location_and_declarative_immutable_result(self):
         backups = self.root / "custom backups"
         self.write_target("game/sys/game.dll", self.game_variants["0000"])

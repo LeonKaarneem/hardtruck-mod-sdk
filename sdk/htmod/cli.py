@@ -11,10 +11,10 @@ from .config import CONFIG_DESTINATION
 from .errors import PatchError
 from .lifecycle import Lifecycle, build_plan, inspect_status
 from .manifest import Selection, load_release
-from .migration import add_source, encode_catalog, load_catalog, normalize_to_pristine
+from .migration import add_source, encode_catalog, load_catalog
 from .patch import PatchRunner, PatchState
 from .quick_setup import QUICK_SETUP_DESTINATION
-from .runner import materialize_data_bytes, load_binary_mods, runner_from_directory, verify_pristine_images
+from .runner import materialize_data_bytes, load_binary_mods, resolve_base, runner_from_directory
 
 
 STAGED_TARGETS = frozenset({"game/sys/game.dll", "sys/dx8.dll", "prism3d.exe"})
@@ -221,10 +221,9 @@ def stage(release, game_dir, output_dir, migrations, mod_ids, expectations):
     catalog = load_catalog(migrations)
     input_paths = {target: _input_file(game_root, target) for target in expectations}
     images = {
-        target: bytearray(normalize_to_pristine(path.read_bytes(), target, catalog))
+        target: bytearray(resolve_base(release, target, path.read_bytes(), catalog)[0])
         for target, path in input_paths.items()
     }
-    verify_pristine_images(release, images)
     by_target = {
         target: [mod for mod in mods if mod.target == target]
         for target in images
