@@ -685,13 +685,21 @@ class InstallerSafetyTests(InstallerCase):
                 package = self.make_package(root)
                 game = self.make_game(root)
                 target = game / relative
-                target.write_bytes(target.read_bytes() + b"foreign")
+                target.write_bytes(bytes(len(target.read_bytes())))
                 before = sha256(target)
                 result = self.run_setup(package, game, action="Custom", components=["config"])
                 self.assertEqual(result.returncode, 1)
                 self.assertRegex((result.stdout + result.stderr).lower(), "unknown|unsupported|recognized")
                 self.assertEqual(sha256(target), before)
                 self.assertFalse((package / "installer/backups").exists())
+
+    def test_unlisted_binary_with_matching_patch_sites_is_accepted_untouched(self):
+        target = self.game / "sys/dx8.dll"
+        target.write_bytes(target.read_bytes() + b"unlisted")
+        before = sha256(target)
+        result = self.run_setup(self.package, self.game, action="Custom", components=["config"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(sha256(target), before)
 
     def test_corrupt_selected_payload_fails_before_any_change(self):
         payload = self.package / "installer/payload/data/config.cfg"
