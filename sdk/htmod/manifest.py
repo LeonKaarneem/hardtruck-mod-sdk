@@ -57,6 +57,7 @@ class Release:
     game_variants: dict
     legacy_game_sha256: tuple
     pristine_sha256: dict = field(default_factory=dict)
+    verified_edition_sha256: tuple = ()
 
 
 class Selection:
@@ -245,11 +246,21 @@ def load_release(root):
     require_fields(value, ("schema_version", "mods", "game_variants"), "release")
     if value["schema_version"] != 1 or isinstance(value["schema_version"], bool):
         raise ManifestError("release has unsupported schema_version")
-    reject_unknown_keys(value, ("schema_version", "mods", "game_variants", "legacy_game_sha256"), "release")
+    reject_unknown_keys(
+        value,
+        ("schema_version", "mods", "game_variants", "legacy_game_sha256", "verified_edition_sha256"),
+        "release",
+    )
     legacy_game_sha256 = string_list(value.get("legacy_game_sha256", []), "legacy_game_sha256", "release")
     for digest in legacy_game_sha256:
         if not SHA256_PATTERN.fullmatch(digest):
             raise ManifestError("release field 'legacy_game_sha256' must contain lowercase SHA-256 hashes")
+    verified_edition_sha256 = string_list(
+        value.get("verified_edition_sha256", []), "verified_edition_sha256", "release",
+    )
+    for digest in verified_edition_sha256:
+        if not SHA256_PATTERN.fullmatch(digest):
+            raise ManifestError("release field 'verified_edition_sha256' must contain lowercase SHA-256 hashes")
     mod_ids = string_list(value["mods"], "mods", "release")
     for mod_id in mod_ids:
         if not ID_PATTERN.fullmatch(mod_id):
@@ -325,4 +336,4 @@ def load_release(root):
         if components != expected:
             raise ManifestError(f"game variant '{name}' does not match component bits")
         variants[name] = GameVariant(record["file"], components)
-    return Release(modpack, mods, variants, legacy_game_sha256, pristine_sha256)
+    return Release(modpack, mods, variants, legacy_game_sha256, pristine_sha256, verified_edition_sha256)
