@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release": "0.3.3",
+  "release": "0.3.4",
   "pristine": {
     "game_dll": "eb01589a2f6c05e67623a26994b0167df20536e976012f0d470ed526e54292e3",
     "dx8_dll": "7dcdca3c8c01dd03650507da1264d5322f8d8f3587f731201dc0e0e49dbbd66c",
@@ -72,8 +72,8 @@
     "data/defs/truck_base.def": "76c6df28a98888632eb9aa3eb93be19ae1d4d6f3b1adfd99eb5dc1f3c2df514c",
     "data/defs/ui/btn.def": "1d2128e614890db9ac80ee3385fb5c2ca5650b73dd284edd0296a153b5453ad6",
     "data/defs/ui/txt.def": "c183801602bcd623b97f7e191268ab71bc9fe863f7ff9d9edd8dee442a0df26d",
-    "data/ui/cosetup.sc": "4251d6bca7a9b8af5d5782f4a1bfca7f074b046574cd64531d9753c608016501",
-    "data/ui/mmain.sc": "64668ec49593825227cf97d2dc7158536c9f9c856a06148b0e5035ed03407972",
+    "data/ui/cosetup.sc": "1b11850220d67917aea2f2f2217b278ad5867c8f686e4c24ebcb0c8eea88b07f",
+    "data/ui/mmain.sc": "c1cc22ed3a43ec519bca66127933f5f46f489a488b60daf4285d4c57f76c1cd8",
     "data/ui/moptions.sc": "558a472d70a47eeffb91a48360652678d59c048cd09791399a7ced4c4c285da6",
     "data/ui/options/mgraphics.sc": "4235c81493251adc4ff8d7ceedc4b150cdb87db9159c133b4bda7869c4c60bc2",
     "data/ui/options/mcontrols.sc": "c9b6c95ed5a1146968ba4ea87471d22b51576d394e8d074d3952e80abe63dce3",
@@ -95,8 +95,8 @@
     "defs/truck_base.def": "76c6df28a98888632eb9aa3eb93be19ae1d4d6f3b1adfd99eb5dc1f3c2df514c",
     "defs/ui/btn.def": "1d2128e614890db9ac80ee3385fb5c2ca5650b73dd284edd0296a153b5453ad6",
     "defs/ui/txt.def": "c183801602bcd623b97f7e191268ab71bc9fe863f7ff9d9edd8dee442a0df26d",
-    "ui/cosetup.sc": "ff3db62678188d080931208dd6c5b4a9e202de66eaa3fb43257790f223acb286",
-    "ui/mmain.sc": "64668ec49593825227cf97d2dc7158536c9f9c856a06148b0e5035ed03407972",
+    "ui/cosetup.sc": "134bf2581a5c8f93d038745c7250bd72d96f0acee93a6df104c27b2f54e2e2ed",
+    "ui/mmain.sc": "c1cc22ed3a43ec519bca66127933f5f46f489a488b60daf4285d4c57f76c1cd8",
     "ui/moptions.sc": "558a472d70a47eeffb91a48360652678d59c048cd09791399a7ced4c4c285da6",
     "ui/options/mgraphics.sc": "4235c81493251adc4ff8d7ceedc4b150cdb87db9159c133b4bda7869c4c60bc2",
     "ui/options/mcontrols.sc": "c9b6c95ed5a1146968ba4ea87471d22b51576d394e8d074d3952e80abe63dce3",
@@ -107,6 +107,6 @@
   "sanitized_config_line_endings": "lf_with_windows_cursor_exec_crlf",
   "marker": {
     "file": "data/ui/mmain.sc",
-    "block_crlf": "\tspawn txt_common {\r\n\t\tvalue:\"Hard Truck Modern 0.3.3\"\r\n\t\tlook:\"1\"\r\n\t\tcoords:\"704.000000 716.000000 1008.000000 740.000000\"\r\n\t\tarea:\"704.000000 716.000000 1008.000000 740.000000\"\r\n\t}\r\n"
+    "block_crlf": "\tspawn txt_common {\r\n\t\tvalue:\"Hard Truck Modern 0.3.4\"\r\n\t\tlook:\"1\"\r\n\t\tcoords:\"704.000000 716.000000 1008.000000 740.000000\"\r\n\t\tarea:\"704.000000 716.000000 1008.000000 740.000000\"\r\n\t}\r\n"
   }
 }

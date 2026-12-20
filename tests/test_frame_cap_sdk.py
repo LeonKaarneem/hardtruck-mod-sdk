@@ -59,7 +59,7 @@ class FrameCapBinaryTests(unittest.TestCase):
 
     def test_manifest_registry_and_exact_round_trip(self):
         manifest = self.release.mods["frame_cap"]
-        self.assertEqual(manifest.version, "0.3.3")
+        self.assertEqual(manifest.version, "0.3.4")
         self.assertEqual(manifest.kind, "binary")
         self.assertEqual(manifest.target, TARGET)
         self.assertEqual(manifest.source_sha256, PRISTINE)
