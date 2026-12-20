@@ -13,7 +13,7 @@
     },
     {
       "destination": "game/usr/ui/mmain.sc",
-      "installed_sha256": "c1cc22ed3a43ec519bca66127933f5f46f489a488b60daf4285d4c57f76c1cd8",
+      "installed_sha256": "a4a8d8405dc465cb415108a657dcae627af1fa0c23e52644b4394327fb4fc857",
       "existed": false,
       "backup_file": null,
       "original_sha256": null

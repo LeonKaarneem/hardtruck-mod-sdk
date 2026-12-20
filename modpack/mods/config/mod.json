@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "config",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "kind": "data",
   "setup": {
     "label": "Configuration",

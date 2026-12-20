@@ -14,7 +14,7 @@ from tools import build_windows_release
 
 QUICK_SETUP = ROOT / "modpack/mods/config/files/ui/cosetup.sc"
 QUICK_SETUP_VALUE = (
-    "UNOFFICIAL MOD - Hard Truck Modern 0.3.4<br>"
+    "UNOFFICIAL MOD - Hard Truck Modern 0.3.5<br>"
     "Better physics, cameras and handling<br>"
     "Improved economy and AI cleanup<br>"
     "Features depend on Setup choices"
@@ -28,7 +28,7 @@ QUICK_SETUP_BLOCK = (
     '\t}\r\n'
 ).encode("utf-8")
 QUICK_SETUP_ENABLED_VALUE = (
-    "UNOFFICIAL MOD - Hard Truck Modern 0.3.4<br>"
+    "UNOFFICIAL MOD - Hard Truck Modern 0.3.5<br>"
     "Enabled: configuration, camera, physics,<br>"
     "handling, economy, driver, AI,<br>"
     "keys, 60 FPS, mouse, Win, DX8"

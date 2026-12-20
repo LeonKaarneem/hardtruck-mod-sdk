@@ -77,7 +77,7 @@ def render_quick_setup(template, selected):
     if GENERIC_TEXT not in value and DYNAMIC_TEXT not in value:
         raise PatchError("config ui/cosetup.sc information block has no replaceable text")
     header = value.split(b"<br>", 1)[0]
-    if header + b"<br>" != b"UNOFFICIAL MOD - Hard Truck Modern 0.3.4<br>":
+    if header + b"<br>" != b"UNOFFICIAL MOD - Hard Truck Modern 0.3.5<br>":
         raise PatchError("config ui/cosetup.sc information header is missing")
     dynamic = "<br>".join(enabled_lines(selected)).encode("ascii")
     replacement = match.group(1) + header + DYNAMIC_TEXT + dynamic.removeprefix(b"Enabled:") + match.group(3)

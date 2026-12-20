@@ -113,7 +113,7 @@ class ManifestTests(unittest.TestCase):
             ],
         )
         self.assertEqual(list(release.game_variants), [f"{n:05b}" for n in range(32)])
-        self.assertEqual({mod.version for mod in release.mods.values()}, {"0.3.4"})
+        self.assertEqual({mod.version for mod in release.mods.values()}, {"0.3.5"})
         self.assertEqual(release.legacy_game_sha256, (
             "eb01589a2f6c05e67623a26994b0167df20536e976012f0d470ed526e54292e3",
             "30fa4d5fa1d28bb4278973eec4272d5a25886a16b020e9879a4d266ab8c7d3a2",

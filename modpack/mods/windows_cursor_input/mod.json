@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "windows_cursor_input",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "kind": "binary",
   "setup": {
     "label": "Windows cursor pause input",
