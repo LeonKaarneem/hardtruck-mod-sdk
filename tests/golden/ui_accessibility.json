@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "files": {
-    "mmain.sc": "c1cc22ed3a43ec519bca66127933f5f46f489a488b60daf4285d4c57f76c1cd8",
-    "cosetup.sc": "134bf2581a5c8f93d038745c7250bd72d96f0acee93a6df104c27b2f54e2e2ed",
+    "mmain.sc": "a4a8d8405dc465cb415108a657dcae627af1fa0c23e52644b4394327fb4fc857",
+    "cosetup.sc": "3e3fc66e026b4a9788e259f6c8e87f4210f72159f610461d472530fb8d24ba1b",
     "moptions.sc": "558a472d70a47eeffb91a48360652678d59c048cd09791399a7ced4c4c285da6",
     "options/mgraphics.sc": "4235c81493251adc4ff8d7ceedc4b150cdb87db9159c133b4bda7869c4c60bc2",
     "options/mcontrols.sc": "c9b6c95ed5a1146968ba4ea87471d22b51576d394e8d074d3952e80abe63dce3",
