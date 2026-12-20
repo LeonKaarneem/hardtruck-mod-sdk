@@ -1,3 +1,5 @@
+import dataclasses
+import hashlib
 import importlib
 from pathlib import Path
 import struct
@@ -8,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sdk"))
 sys.path.insert(0, str(ROOT))
 
+from htmod import lifecycle
+from htmod.manifest import load_release
 from htmod.patch import PatchState
 from htmod.pe import PEImage
 from tools import build_windows_release
@@ -86,6 +90,24 @@ class GameBuildTests(unittest.TestCase):
         self.assertEqual(len(stub), len(ai.STUB_BYTES))
         image = with_timestamp(pristine_game(), JANUARY_2003)
         self.assertEqual(ai.MOD.inspect(image), PatchState.FOREIGN)
+
+
+class VerifiedEditionTests(unittest.TestCase):
+    def test_release_lists_the_tested_polish_edition_files(self):
+        release = load_release(ROOT)
+        self.assertEqual(release.verified_edition_sha256, (
+            "0c5474cbaab3bbf7ffd74fb1b0f03df3e3a0e987db6f3377b1ab24f3e8ebe875",
+            "cf1098c78a60e98cd5581dca109897ea1758c453094cc4a72f4391e8b40b2126",
+        ))
+
+    def test_only_listed_bases_are_named_verified(self):
+        release = load_release(ROOT)
+        listed = b"listed base"
+        patched = dataclasses.replace(
+            release, verified_edition_sha256=(hashlib.sha256(listed).hexdigest(),),
+        )
+        self.assertEqual(lifecycle._adaptive_variant(patched, listed), "verified")
+        self.assertEqual(lifecycle._adaptive_variant(patched, b"other base"), "adaptive")
 
 
 if __name__ == "__main__":

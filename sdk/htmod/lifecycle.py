@@ -257,6 +257,13 @@ def _current_states(release, target, pristine):
     return states
 
 
+def _adaptive_variant(release, base):
+    """Name the variant of an uncatalogued file: ``verified`` for a tested edition."""
+    if hashlib.sha256(base).hexdigest() in release.verified_edition_sha256:
+        return "verified"
+    return "adaptive"
+
+
 def _final_state(release, target, detail, desired):
     if detail["status"].state != "adaptive":
         return next((record for record in detail["current"] if record[1] == desired), None)
@@ -266,7 +273,7 @@ def _final_state(release, target, detail, desired):
     )
     mods = load_binary_mods(release, mod_ids)
     data = _apply_selection(release, target, detail["pristine"], desired, mods)
-    return "adaptive", desired, hashlib.sha256(data).hexdigest()
+    return _adaptive_variant(release, detail["pristine"]), desired, hashlib.sha256(data).hexdigest()
 
 
 def _inspect(release, game_dir, catalog, selected=None):
@@ -293,7 +300,9 @@ def _inspect(release, game_dir, catalog, selected=None):
                 details[target] = {"status": status, "pristine": None, "current": ()}
                 continue
             base, components = adapted
-            status = BinaryTargetStatus(target, "adaptive", actual_sha256, "adaptive", components)
+            status = BinaryTargetStatus(
+                target, "adaptive", actual_sha256, _adaptive_variant(release, base), components,
+            )
             targets.append(status)
             details[target] = {"status": status, "pristine": base, "current": ()}
             continue
