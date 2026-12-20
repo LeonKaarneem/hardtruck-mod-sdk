@@ -19,6 +19,7 @@ CONTROLS_MIN = struct.pack("<I", 5)
 CONTROLS_MAX_ORIGINAL = struct.pack("<I", 50)
 CONTROLS_MAX_PATCHED = struct.pack("<I", 500)
 CONTROLS_SCALE_ORIGINAL = struct.pack("<I", 0x100AC3B4)
+BUILDS = {0x3E1A8D0A: (-0x110, struct.pack("<I", 0x100AC3A4))}
 CONTROLS_SCALE_OFFSET = 0x50
 CONTROLS_SCALE = struct.pack("<f", 100.0)
 WRAPPER = bytes.fromhex(
@@ -31,11 +32,15 @@ def i_jmp(src_va, dst_va):
     return b"\xe9" + struct.pack("<i", dst_va - (src_va + 5))
 
 
-def build_wrapper(base_va):
+def build_wrapper(base_va, shift=0):
     blob = bytearray(WRAPPER)
-    struct.pack_into("<i", blob, 0x45, POST_KEYBOARD - (base_va + 0x44 + 5))
-    struct.pack_into("<i", blob, 0x4A, ORIGINAL_RESUME - (base_va + 0x49 + 5))
+    struct.pack_into("<i", blob, 0x45, POST_KEYBOARD + shift - (base_va + 0x44 + 5))
+    struct.pack_into("<i", blob, 0x4A, ORIGINAL_RESUME + shift - (base_va + 0x49 + 5))
     return bytes(blob)
+
+
+def build_layout(image):
+    return BUILDS.get(image.timestamp, (0, CONTROLS_SCALE_ORIGINAL))
 
 
 class UIKeyboardMod(BinaryMod):
@@ -44,18 +49,19 @@ class UIKeyboardMod(BinaryMod):
 
     @staticmethod
     def _write_hook(image, original):
-        offset = image.va_to_offset(image.image_base + HOOK_RVA, 5)
+        hook_va = image.image_base + HOOK_RVA + build_layout(image)[0]
+        offset = image.va_to_offset(hook_va, 5)
         if offset is None:
             raise PEError("ui_keyboard hook is not mapped")
         replacement = HOOK_ORIGINAL if original else i_jmp(
-            image.image_base + HOOK_RVA,
+            hook_va,
             image.image_base + image.section(NEWSEC_NAME).virtual_address,
         )
         image.data[offset:offset + 5] = replacement
 
     @staticmethod
     def _hook_is_original(image):
-        offset = image.va_to_offset(image.image_base + HOOK_RVA, 5)
+        offset = image.va_to_offset(image.image_base + HOOK_RVA + build_layout(image)[0], 5)
         return offset is not None and image.data[offset:offset + 5] == HOOK_ORIGINAL
 
     @staticmethod
@@ -69,7 +75,7 @@ class UIKeyboardMod(BinaryMod):
         if image.data[CONTROLS_MIN_OFFSET:CONTROLS_MIN_OFFSET + 4] != CONTROLS_MIN \
                 or image.data[CONTROLS_MAX_OFFSET:CONTROLS_MAX_OFFSET + 4] != maximum:
             return False
-        scale = CONTROLS_SCALE_ORIGINAL if original else struct.pack("<I", UIKeyboardMod._scale_va(image))
+        scale = build_layout(image)[1] if original else struct.pack("<I", UIKeyboardMod._scale_va(image))
         return all(
             image.data[offset:offset + 4] == scale
             for offset in CONTROLS_SCALE_OFFSETS
@@ -78,15 +84,15 @@ class UIKeyboardMod(BinaryMod):
     @staticmethod
     def _write_controls(image, original):
         maximum = CONTROLS_MAX_ORIGINAL if original else CONTROLS_MAX_PATCHED
-        scale = CONTROLS_SCALE_ORIGINAL if original else struct.pack("<I", UIKeyboardMod._scale_va(image))
+        scale = build_layout(image)[1] if original else struct.pack("<I", UIKeyboardMod._scale_va(image))
         image.data[CONTROLS_MAX_OFFSET:CONTROLS_MAX_OFFSET + 4] = maximum
         for offset in CONTROLS_SCALE_OFFSETS:
             image.data[offset:offset + 4] = scale
 
     @staticmethod
-    def _section_payload(base_va):
+    def _section_payload(base_va, shift=0):
         payload = bytearray(NEWSEC_SIZE)
-        wrapper = build_wrapper(base_va)
+        wrapper = build_wrapper(base_va, shift)
         payload[:len(wrapper)] = wrapper
         payload[CONTROLS_SCALE_OFFSET:CONTROLS_SCALE_OFFSET + 4] = CONTROLS_SCALE
         return bytes(payload)
@@ -99,7 +105,7 @@ class UIKeyboardMod(BinaryMod):
         ):
             return False
         base_va = image.image_base + section.virtual_address
-        expected = UIKeyboardMod._section_payload(base_va)
+        expected = UIKeyboardMod._section_payload(base_va, build_layout(image)[0])
         return image.data[section.raw_offset:section.raw_offset + NEWSEC_SIZE] == expected
 
     def inspect(self, image):
@@ -109,8 +115,9 @@ class UIKeyboardMod(BinaryMod):
                     return PatchState.ORIGINAL
                 return PatchState.FOREIGN
             base_va = image.image_base + image.section(NEWSEC_NAME).virtual_address
-            offset = image.va_to_offset(image.image_base + HOOK_RVA, 5)
-            expected_hook = i_jmp(image.image_base + HOOK_RVA, base_va)
+            hook_va = image.image_base + HOOK_RVA + build_layout(image)[0]
+            offset = image.va_to_offset(hook_va, 5)
+            expected_hook = i_jmp(hook_va, base_va)
             if offset is not None and image.data[offset:offset + 5] == expected_hook \
                     and self._valid_section(image) and self._controls_match(image, original=False):
                 return PatchState.PATCHED
@@ -124,7 +131,9 @@ class UIKeyboardMod(BinaryMod):
         working = bytearray(image.data)
         candidate = type(image).parse(working)
         base_va = candidate.image_base + candidate.next_section_layout(NEWSEC_SIZE)[0]
-        candidate.append_section(NEWSEC_NAME, self._section_payload(base_va), NEWSEC_FLAGS)
+        candidate.append_section(
+            NEWSEC_NAME, self._section_payload(base_va, build_layout(candidate)[0]), NEWSEC_FLAGS
+        )
         self._write_hook(candidate, original=False)
         self._write_controls(candidate, original=False)
         if self.inspect(candidate) != PatchState.PATCHED:
