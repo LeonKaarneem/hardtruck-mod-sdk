@@ -36,6 +36,7 @@ PATCHES = (
         "context_after": (0x30152, b"\xc3"),
     },
 )
+BUILD_CONSTANT_SHIFT = {0x3E1A8D0A: -0x10}
 
 
 class PhysicsMod(BinaryMod):
@@ -45,6 +46,7 @@ class PhysicsMod(BinaryMod):
     def patches_for(self, image):
         if image.image_base != 0x10000000:
             raise StateError(f"unexpected image base {image.image_base:#x}; wrong game.dll version?")
+        shift = BUILD_CONSTANT_SHIFT.get(image.timestamp, 0)
         patches = []
         for record in PATCHES:
             before_offset, before = record["context_before"]
@@ -59,7 +61,7 @@ class PhysicsMod(BinaryMod):
             match = find_unique(image.data, Signature(pattern, mask))
             if match != before_offset or match + len(before) + len(record["prefix"]) != site:
                 raise SignatureError(f"context window for '{record['name']}' is not at its pinned site")
-            target = image.va_to_offset(record["patch"], 4)
+            target = image.va_to_offset(record["patch"] + shift, 4)
             if target is None:
                 raise SignatureError(f"target constant for '{record['name']}' is not mapped")
             anchors = (
@@ -71,8 +73,8 @@ class PhysicsMod(BinaryMod):
             patches.append(BytePatch(
                 record["name"],
                 site,
-                struct.pack("<I", record["orig"]),
-                struct.pack("<I", record["patch"]),
+                struct.pack("<I", record["orig"] + shift),
+                struct.pack("<I", record["patch"] + shift),
                 anchors,
             ))
         return tuple(patches)

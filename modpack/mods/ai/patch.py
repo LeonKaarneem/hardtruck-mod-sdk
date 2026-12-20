@@ -16,6 +16,9 @@ NEIGHBOR_SLOTS = {
 }
 STUB_BYTES = bytes.fromhex("6804b60c1051c781d407000000000000ff1528b20a1083c408c3")
 REMOVE_ME_BYTES = bytes.fromhex("568bf18b8608080000")
+BUILDS = {
+    0x3E1A8D0A: (0x100B1720, bytes.fromhex("6804b60c1051c781d407000000000000ff151cb20a1083c408c3")),
+}
 
 
 class AIMod(BinaryMod):
@@ -23,17 +26,18 @@ class AIMod(BinaryMod):
         super().__init__("ai", "game/sys/game.dll", ())
 
     def patches_for(self, image):
-        slot = image.va_to_offset(UI_VTABLE + SLOT93_OFF, 4)
+        vtable, stub_bytes = BUILDS.get(image.timestamp, (UI_VTABLE, STUB_BYTES))
+        slot = image.va_to_offset(vtable + SLOT93_OFF, 4)
         if slot is None:
             raise SignatureError("ui_ai_car vfn[93] is not mapped to file bytes")
         anchors = []
         for offset, pointer in NEIGHBOR_SLOTS.items():
-            neighbor = image.va_to_offset(UI_VTABLE + offset, 4)
+            neighbor = image.va_to_offset(vtable + offset, 4)
             if neighbor is None:
                 raise SignatureError(f"ui_ai_car neighbor slot {offset:#x} is not mapped")
             anchors.append(Anchor(neighbor, struct.pack("<I", pointer)))
         for address, expected, name in (
-            (UI_STUB, STUB_BYTES, "ui error stub"),
+            (UI_STUB, stub_bytes, "ui error stub"),
             (REMOVE_ME, REMOVE_ME_BYTES, "ai_car remove_me"),
         ):
             offset = image.va_to_offset(address, len(expected))

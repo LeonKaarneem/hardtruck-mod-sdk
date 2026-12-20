@@ -90,6 +90,10 @@ class PEImage:
         return cls(data, image_base, sections, coff, optional, optional_size, table,
                    file_alignment, section_alignment)
 
+    @property
+    def timestamp(self):
+        return struct.unpack_from("<I", self.data, self.coff + 4)[0]
+
     def section(self, name):
         for section in self.sections:
             if section.name == name:
