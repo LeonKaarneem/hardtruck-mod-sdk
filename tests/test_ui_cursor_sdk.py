@@ -68,7 +68,7 @@ class UICursorBinaryTests(unittest.TestCase):
     def test_manifest_is_independent_and_default_enabled(self):
         self.assertIn("ui_cursor", self.release.mods)
         manifest = self.release.mods["ui_cursor"]
-        self.assertEqual(manifest.version, "0.3.3")
+        self.assertEqual(manifest.version, "0.3.4")
         self.assertEqual(manifest.kind, "binary")
         self.assertEqual(manifest.target, TARGET)
         self.assertEqual(manifest.handler, "ui_cursor")
