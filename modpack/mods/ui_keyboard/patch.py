@@ -1,7 +1,7 @@
 import struct
 
 from htmod.errors import PEError, StateError
-from htmod.patch import BinaryMod, PatchState
+from htmod.patch import Anchor, BinaryMod, BytePatch, PatchState
 from htmod.pe import align
 
 
@@ -19,9 +19,19 @@ CONTROLS_MIN = struct.pack("<I", 5)
 CONTROLS_MAX_ORIGINAL = struct.pack("<I", 50)
 CONTROLS_MAX_PATCHED = struct.pack("<I", 500)
 CONTROLS_SCALE_ORIGINAL = struct.pack("<I", 0x100AC3B4)
-BUILDS = {0x3E1A8D0A: (-0x110, struct.pack("<I", 0x100AC3A4))}
+BUILDS = {0x3E1A8D0A: (-0x110, struct.pack("<I", 0x100AC3A4), -0x200)}
 CONTROLS_SCALE_OFFSET = 0x50
 CONTROLS_SCALE = struct.pack("<f", 100.0)
+LIST_SELECT_OFFSET = 0x7C3F8
+LIST_SELECT_HEAD = bytes.fromhex("568b742408578bf9")
+LIST_SELECT_ORIGINAL = bytes.fromhex("3bb7a80100000f8d8e00000085f60f8c86000000")
+LIST_SELECT_PATCHED = bytes.fromhex("8b87a801000085c0747c3bf00f83880000009090")
+LIST_SELECT_TAIL = bytes.fromhex(
+    "538a5c241484db750689b7c80100008b87c40100003bf07c108b8fac01000003c83bf17c1a3bf07d0356eb0c"
+    "8b87ac0100008bd62bd042528bcfe8750000008b8fc40100008bbfb40100002bf185ff74118d49008bc64e85"
+    "c074078b7f0485ff75f28b4f0884db5b740d8b11ff925c0100005f5ec208008b016a01ff90580100005f5ec2"
+    "080068"
+)
 WRAPPER = bytes.fromhex(
     "8b4c2404568b3183fe0275348a510f84d275148079080074276683790c0f7520b840000000eb1d"
     "f6c203741480790800740e6683790c0f7507b880000000eb0431c0eb05e9554ef7ffe9d94df7ff"
@@ -40,7 +50,28 @@ def build_wrapper(base_va, shift=0):
 
 
 def build_layout(image):
-    return BUILDS.get(image.timestamp, (0, CONTROLS_SCALE_ORIGINAL))
+    return BUILDS.get(image.timestamp, (0, CONTROLS_SCALE_ORIGINAL, 0))
+
+
+def list_select_patch(image):
+    """Return the patch that lets the list control ignore a selection while it is empty.
+
+    The stock routine reports ``bad index selected`` when a screen selects row 0
+    of a list that has no rows, as the notebook Drivers page and the Load Game
+    screen do. The patched entry returns for an empty list and keeps the report
+    for an index outside a list that has rows.
+    """
+    offset = LIST_SELECT_OFFSET + build_layout(image)[2]
+    return BytePatch(
+        "empty list selection",
+        offset,
+        LIST_SELECT_ORIGINAL,
+        LIST_SELECT_PATCHED,
+        (
+            Anchor(offset - len(LIST_SELECT_HEAD), LIST_SELECT_HEAD),
+            Anchor(offset + len(LIST_SELECT_ORIGINAL), LIST_SELECT_TAIL),
+        ),
+    )
 
 
 class UIKeyboardMod(BinaryMod):
@@ -108,7 +139,19 @@ class UIKeyboardMod(BinaryMod):
         expected = UIKeyboardMod._section_payload(base_va, build_layout(image)[0])
         return image.data[section.raw_offset:section.raw_offset + NEWSEC_SIZE] == expected
 
+    @staticmethod
+    def _write_list_select(image, original):
+        patch = list_select_patch(image)
+        replacement = patch.original if original else patch.patched
+        image.data[patch.offset:patch.offset + len(replacement)] = replacement
+
     def inspect(self, image):
+        state = self._inspect_input(image)
+        if state == list_select_patch(image).state(image.data):
+            return state
+        return PatchState.FOREIGN
+
+    def _inspect_input(self, image):
         try:
             if not any(section.name == NEWSEC_NAME for section in image.sections):
                 if self._hook_is_original(image) and self._controls_match(image, original=True):
@@ -136,6 +179,7 @@ class UIKeyboardMod(BinaryMod):
         )
         self._write_hook(candidate, original=False)
         self._write_controls(candidate, original=False)
+        self._write_list_select(candidate, original=False)
         if self.inspect(candidate) != PatchState.PATCHED:
             raise StateError("ui_keyboard failed post-apply verification")
         image.data[:] = working
@@ -155,9 +199,19 @@ class UIKeyboardMod(BinaryMod):
         )
         self._write_hook(candidate, original=True)
         self._write_controls(candidate, original=True)
+        self._write_list_select(candidate, original=True)
         if self.inspect(candidate) != PatchState.ORIGINAL:
             raise StateError("ui_keyboard failed post-restore verification")
         image.data[:] = working
+
+    def upgrade_legacy(self, image):
+        """Add the list selection patch to a 0.3.6 install of this component."""
+        patch = list_select_patch(image)
+        if self._inspect_input(image) != PatchState.PATCHED \
+                or patch.state(image.data) != PatchState.ORIGINAL:
+            return False
+        self._write_list_select(image, original=False)
+        return True
 
 
 MOD = UIKeyboardMod()

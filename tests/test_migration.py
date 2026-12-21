@@ -240,8 +240,10 @@ class RealCatalogAndStagingTests(unittest.TestCase):
             LEGACY_GAME_SHA256,
             RELEASE_030_UI_GAME_SHA256,
             RELEASE_035_GAME_SHA256,
+            RELEASE_036_GAME_SHA256,
             write_030_ui_variant,
             write_035_variant,
+            write_036_variant,
             write_fixed_eye_variant,
             write_legacy_variant,
         )
@@ -274,6 +276,10 @@ class RealCatalogAndStagingTests(unittest.TestCase):
             path = root / f"released-035-{name}.dll"
             write_035_variant(cls.payload, name, path)
             cls.game_sources.append((f"released-035-{name}", path.read_bytes()))
+        for name in RELEASE_036_GAME_SHA256:
+            path = root / f"released-036-{name}.dll"
+            write_036_variant(cls.payload, name, path)
+            cls.game_sources.append((f"released-036-{name}", path.read_bytes()))
         estonian_game, estonian_dx8 = estonian_binary_images(cls.payload)
         cls.game_sources.append(("estonian", estonian_game))
         cls.dx8_sources = (
@@ -310,7 +316,7 @@ class RealCatalogAndStagingTests(unittest.TestCase):
 
     def test_catalog_is_compact_and_reconstructs_every_source_lineage(self):
         self.assertLessEqual(self.catalog_path.stat().st_size, 512 * 1024)
-        self.assertEqual(len(self.game_sources), 89)
+        self.assertEqual(len(self.game_sources), 105)
         self.assertEqual(len(self.dx8_sources), 3)
         catalog = load_catalog(self.catalog_path)
         unique_game_sources = {digest(data): data for _, data in self.game_sources}

@@ -13,8 +13,10 @@ from tests.legacy_variants import (
     LEGACY_GAME_SHA256,
     RELEASE_030_UI_GAME_SHA256,
     RELEASE_035_GAME_SHA256,
+    RELEASE_036_GAME_SHA256,
     write_030_ui_variant,
     write_035_variant,
+    write_036_variant,
     write_fixed_eye_variant,
     write_legacy_variant,
 )
@@ -80,6 +82,10 @@ class RealFrozenPatcherTests(unittest.TestCase):
             path = cls.root / f"released-035-{name}.dll"
             write_035_variant(cls.payload, name, path)
             cls.game_sources.append((f"released-035-{name}", path.read_bytes()))
+        for name in RELEASE_036_GAME_SHA256:
+            path = cls.root / f"released-036-{name}.dll"
+            write_036_variant(cls.payload, name, path)
+            cls.game_sources.append((f"released-036-{name}", path.read_bytes()))
         from tests.estonian_variants import estonian_binary_images, estonian_prism3d_image
         estonian_game, estonian_dx8 = estonian_binary_images(cls.payload)
         cls.game_sources.append(("estonian", estonian_game))
