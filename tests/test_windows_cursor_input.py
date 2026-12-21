@@ -56,7 +56,7 @@ class WindowsCursorInputBinaryTests(WindowsCursorInputTestCase):
         self.assertEqual(manifest.kind, "binary")
         self.assertEqual(manifest.target, TARGET)
         self.assertEqual(manifest.handler, "windows_cursor_input")
-        self.assertEqual(manifest.version, "0.3.5")
+        self.assertEqual(manifest.version, "0.3.6")
         self.assertTrue(manifest.setup["default"])
         self.assertEqual(manifest.requires, ())
         self.assertEqual(release.mods["windows_cursor"].requires, ("config", "windows_cursor_input"))
