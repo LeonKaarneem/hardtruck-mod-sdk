@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "source": "game-01000.dll from current and released 0.3.6 8229df5e payloads",
+  "changes": [
+    {"offset": 508920, "current_hex": "8b87a801000085c0747c3bf00f83880000009090", "release_036_hex": "3bb7a80100000f8d8e00000085f60f8c86000000"}
+  ]
+}

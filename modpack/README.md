@@ -51,7 +51,7 @@ With Configuration installed, the main menu shows **Hard Truck Modern 0.3.6** at
 
 ## Controls and display
 
-Press `~` to open the console. With `config` and `ui_keyboard` installed, Tab and Shift+Tab move through native menu controls, Enter activates the focused control, and Left/Right adjusts focused sliders. The main menu uses larger text and targets; Options Graphics/Sound/Controls selectors use larger text, `>` keyboard-focus cues, and `[x]` selected-page cues without enlarged targets. Quick Setup has a dark information panel and a larger OK target. These changes are scoped: dense option rows and HUD text retain their stock presentation.
+Press `~` to open the console. With `config` and `ui_keyboard` installed, Tab and Shift+Tab move through native menu controls, Enter activates the focused control, and Left/Right adjusts focused sliders. `ui_keyboard` also stops the console message `bad index selected` when a screen opens an empty list, such as the notebook Drivers page or Load Game. The main menu uses larger text and targets; Options Graphics/Sound/Controls selectors use larger text, `>` keyboard-focus cues, and `[x]` selected-page cues without enlarged targets. Quick Setup has a dark information panel and a larger OK target. These changes are scoped: dense option rows and HUD text retain their stock presentation.
 
 Fresh configurations use `m_sensitivity "0.500000"`. Upgrades and reinstalls preserve a valid existing sensitivity and use `0.500000` for missing or readable malformed values. An unreadable existing config is rejected before changes because its exact backup cannot be guaranteed. Controls changes remain pending until Apply; Cancel discards pending changes.
 

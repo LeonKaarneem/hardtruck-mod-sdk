@@ -15,7 +15,7 @@ from htmod.manifest import load_release
 from htmod.patch import PatchState
 from htmod.pe import PEImage
 from htmod.runner import adaptive_base
-from tests.legacy_variants import release_035_image
+from tests.legacy_variants import release_035_image, release_036_image
 from tests.release_fixtures import current_binary_images
 from tools import build_windows_release
 
@@ -77,9 +77,9 @@ class GameBuildTests(unittest.TestCase):
     def test_keyboard_layout_follows_the_build(self):
         keyboard = patch_module("ui_keyboard")
         original = PEImage.parse(bytearray(pristine_game()))
-        self.assertEqual(keyboard.build_layout(original), (0, keyboard.CONTROLS_SCALE_ORIGINAL))
+        self.assertEqual(keyboard.build_layout(original), (0, keyboard.CONTROLS_SCALE_ORIGINAL, 0))
         image = with_timestamp(pristine_game(), JANUARY_2003)
-        self.assertEqual(keyboard.build_layout(image), (-0x110, struct.pack("<I", 0x100AC3A4)))
+        self.assertEqual(keyboard.build_layout(image), (-0x110, struct.pack("<I", 0x100AC3A4), -0x200))
         self.assertEqual(keyboard.MOD.inspect(image), PatchState.FOREIGN)
         base = 0x100FB000
         wrapper = keyboard.build_wrapper(base, -0x110)
@@ -168,6 +168,81 @@ class Release035UpgradeTests(unittest.TestCase):
         for name, variant in release.game_variants.items():
             with self.subTest(variant=name):
                 source = bytes(release_035_image(ROOT / "missing-payload", name))
+                base, components = adaptive_base(release, TARGET, source)
+                self.assertEqual(base, pristine)
+                self.assertEqual(set(components), set(variant.components))
+
+
+class EmptyListSelectionTests(unittest.TestCase):
+    def test_entry_returns_for_an_empty_list_and_keeps_the_report_for_a_bad_index(self):
+        keyboard = patch_module("ui_keyboard")
+        image = PEImage.parse(bytearray(pristine_game()))
+        patch = keyboard.list_select_patch(image)
+        self.assertEqual(patch.state(image.data), PatchState.ORIGINAL)
+        keyboard.MOD.apply(image)
+        image = PEImage.parse(image.data)
+        self.assertEqual(patch.state(image.data), PatchState.PATCHED)
+        entry = bytes(image.data[patch.offset:patch.offset + 20])
+        self.assertEqual(entry[:8], bytes.fromhex("8b87a801000085c0"))
+        self.assertEqual(entry[8], 0x74)
+        silent = patch.offset + 10 + entry[9]
+        self.assertEqual(bytes(image.data[silent:silent + 5]), bytes.fromhex("5f5ec20800"))
+        self.assertEqual(entry[10:14], bytes.fromhex("3bf00f83"))
+        report = patch.offset + 18 + struct.unpack_from("<i", entry, 14)[0]
+        self.assertEqual(report, patch.offset + 20 + len(keyboard.LIST_SELECT_TAIL) - 1)
+        self.assertEqual(image.data[report], 0x68)
+        self.assertEqual(entry[18:], b"\x90\x90")
+        keyboard.MOD.restore(image)
+        self.assertEqual(bytes(image.data), pristine_game())
+
+    def test_patched_bytes_do_not_overlap_a_relocated_operand(self):
+        keyboard = patch_module("ui_keyboard")
+        image = PEImage.parse(bytearray(pristine_game()))
+        patch = keyboard.list_select_patch(image)
+        rva = image.raw_to_rva(patch.offset)
+        relocated = {
+            site + index for site in highlow_relocations(image) for index in range(4)
+        }
+        self.assertFalse(set(range(rva, rva + len(patch.patched))) & relocated)
+
+    def test_routine_is_found_at_the_moved_address_of_the_january_2003_build(self):
+        keyboard = patch_module("ui_keyboard")
+        image = with_timestamp(pristine_game(), JANUARY_2003)
+        stock = keyboard.LIST_SELECT_OFFSET
+        size = len(keyboard.LIST_SELECT_HEAD) + 20 + len(keyboard.LIST_SELECT_TAIL)
+        routine = bytes(image.data[stock - 8:stock - 8 + size])
+        image.data[stock - 8:stock - 8 + size] = bytes(size)
+        self.assertEqual(keyboard.list_select_patch(image).state(image.data), PatchState.FOREIGN)
+        image.data[stock - 0x208:stock - 0x208 + size] = routine
+        patch = keyboard.list_select_patch(image)
+        self.assertEqual(patch.offset, stock - 0x200)
+        self.assertEqual(patch.state(image.data), PatchState.ORIGINAL)
+
+
+class Release036UpgradeTests(unittest.TestCase):
+    def test_keyboard_adds_the_list_patch_to_a_released_036_install(self):
+        keyboard = patch_module("ui_keyboard")
+        game, _ = current_binary_images()
+        for name in ("01000", "11111"):
+            with self.subTest(variant=name):
+                image = PEImage.parse(release_036_image(ROOT / "missing-payload", name))
+                self.assertEqual(keyboard.MOD.inspect(image), PatchState.FOREIGN)
+                self.assertTrue(keyboard.MOD.upgrade_legacy(image))
+                self.assertEqual(bytes(image.data), game[name])
+                self.assertFalse(keyboard.MOD.upgrade_legacy(image))
+
+    def test_keyboard_leaves_an_install_without_the_component_alone(self):
+        keyboard = patch_module("ui_keyboard")
+        image = PEImage.parse(bytearray(pristine_game()))
+        self.assertFalse(keyboard.MOD.upgrade_legacy(image))
+        self.assertEqual(bytes(image.data), pristine_game())
+
+    def test_every_released_036_state_resolves_to_its_base_and_components(self):
+        release = load_release(ROOT)
+        pristine = pristine_game()
+        for name, variant in release.game_variants.items():
+            with self.subTest(variant=name):
+                source = bytes(release_036_image(ROOT / "missing-payload", name))
                 base, components = adaptive_base(release, TARGET, source)
                 self.assertEqual(base, pristine)
                 self.assertEqual(set(components), set(variant.components))
