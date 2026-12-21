@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "source": "game-00001.dll from current and released 0.3.5 434d44bb payloads",
+  "changes": [
+    {"offset": 212504, "current_hex": "5b2d", "release_035_hex": "bc36"},
+    {"offset": 220246, "current_hex": "89bed003", "release_035_hex": "e9e9530c"},
+    {"offset": 220251, "current_hex": "00", "release_035_hex": "90"},
+    {"offset": 220692, "current_hex": "2c", "release_035_hex": "3b"},
+    {"offset": 1007676, "current_hex": "c2", "release_035_hex": "c1"},
+    {"offset": 1007679, "current_hex": "76", "release_035_hex": "7d"},
+    {"offset": 1007695, "current_hex": "c6ad", "release_035_hex": "09ac"},
+    {"offset": 1007699, "current_hex": "00000000", "release_035_hex": "c786d003"},
+    {"offset": 1007709, "current_hex": "0000000000", "release_035_hex": "e9b7adf3ff"}
+  ]
+}

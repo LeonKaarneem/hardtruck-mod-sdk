@@ -236,6 +236,33 @@ class LifecycleApplyTests(ApplyFixture):
         data[offset:offset + 3] = b"Unk"
         return bytes(data)
 
+    def test_unlisted_edition_installed_by_035_is_rewritten_with_the_same_components(self):
+        from tests.legacy_variants import release_035_image
+
+        def unlisted(image):
+            data = bytearray(image)
+            offset = data.index(b"Not selected - c")
+            data[offset:offset + 3] = b"Unk"
+            return bytes(data)
+
+        source = unlisted(release_035_image(self.payload, "00101"))
+        expected = unlisted(self.game_variants["00101"])
+        self.assertNotEqual(source, expected)
+        self.write_target("prism3d.exe", (self.payload / "prism3d-stock.exe").read_bytes())
+        self.write_target("game/sys/game.dll", source)
+        self.write_target("sys/dx8.dll", self.dx8["stock"])
+        target = next(item for item in self.status().targets if item.target == "game/sys/game.dll")
+        self.assertEqual((target.state, target.components), ("adaptive", ("camera", "ai")))
+
+        plan = self.service().plan(requested=("camera", "ai"), exact=True)
+        change, = plan.binary_changes
+        self.assertEqual(change.components, ("camera", "ai"))
+        self.assertEqual(change.expected_sha256, sha256(expected))
+        result = self.service().apply(requested=("camera", "ai"), exact=True)
+        self.assertEqual(result.status, "installed")
+        self.assertEqual((self.game / "game/sys/game.dll").read_bytes(), expected)
+        self.assertEqual(self.service().plan(requested=("camera", "ai"), exact=True).binary_changes, ())
+
     def test_unlisted_edition_with_matching_patch_sites_is_adapted_and_restored_exactly(self):
         source = self.unlisted_edition()
         self.assertNotIn(sha256(source), self.catalog["targets"]["game/sys/game.dll"]["sources"])

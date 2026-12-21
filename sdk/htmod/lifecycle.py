@@ -490,7 +490,10 @@ def build_plan(release, game_dir, catalog, requested, exact=False):
             if mod_id in selected_set and mod.kind == "binary" and mod.target == target
         )
         status = detail["status"]
-        if status.state in KNOWN_MEMBERSHIP and status.components == desired:
+        if status.state in KNOWN_MEMBERSHIP and status.components == desired and (
+            status.state != "adaptive"
+            or _final_state(release, target, detail, desired)[2] == status.sha256
+        ):
             continue
         if not exact and status.state not in KNOWN_MEMBERSHIP and not desired:
             continue

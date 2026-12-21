@@ -41,7 +41,8 @@ NEWSEC_FLAGS = 0xE0000020
 ORBIT_POS_RESUME = 0x1003370F
 ORIENT_POS_RESUME = 0x10033876
 ORB_PITCH_HI = 0x42200000
-ORB_PITCH_LO = 0xC1200000
+ORB_PITCH_LO = 0xC2200000
+ORB_PITCH_LO_035 = 0xC1200000
 
 
 def i_jmp(src_va, dst_va):
@@ -52,7 +53,12 @@ def i_call(src_va, dst_va):
     return b"\xe8" + struct.pack("<i", dst_va - (src_va + 5))
 
 
-def clamp_routine(va, lo_bits, hi_bits):
+def clamp_routine(lo_bits, hi_bits, legacy=False):
+    """Return look pitch as float bits in eax, limited to a negative low and positive high.
+
+    Float bits order like signed integers above zero and like unsigned
+    integers below it; 0.3.5 compared the low limit signed and never applied it.
+    """
     code = b""
     code += b"\x8b\x86\xd0\x03\x00\x00"
     code += b"\xb9" + struct.pack("<I", hi_bits)
@@ -62,13 +68,14 @@ def clamp_routine(va, lo_bits, hi_bits):
     code += b"\xc3"
     code += b"\xb9" + struct.pack("<I", lo_bits)
     code += b"\x39\xc8"
-    code += b"\x7d\x02"
+    code += b"\x7d\x02" if legacy else b"\x76\x02"
     code += b"\x89\xc8"
     code += b"\xc3"
     return code
 
 
-def build_helpers(base_va):
+def build_helpers(base_va, legacy=False):
+    """Assemble the helper section; ``legacy`` reproduces the 0.3.5 layout."""
     va = base_va
     labels = {"htcam_orbit": va}
     code = b""
@@ -89,21 +96,14 @@ def build_helpers(base_va):
     orient = code
 
     labels["htcam_clamp40"] = va + len(orbit) + len(orient)
-    c40 = clamp_routine(labels["htcam_clamp40"], ORB_PITCH_LO, ORB_PITCH_HI)
+    c40 = clamp_routine(ORB_PITCH_LO_035 if legacy else ORB_PITCH_LO, ORB_PITCH_HI, legacy)
 
-    pre_rst = orbit + orient + c40
-    labels["htcam_rst_cam2"] = va + len(pre_rst)
-    code = b""
-    code += b"\xc7\x86\xd0\x03\x00\x00\x00\x00\x00\x00"
-    code += i_jmp(va + len(pre_rst) + len(code), RST_CAM2_RESUME)
-    rst2 = code
-    labels["htcam_rst_cam7"] = va + len(pre_rst) + len(rst2)
-    code = b""
-    code += b"\xc7\x86\xd0\x03\x00\x00\x00\x00\x00\x00"
-    code += i_jmp(va + len(pre_rst) + len(rst2) + len(code), RST_CAM7_RESUME)
-    rst7 = code
-
-    blob = bytearray(pre_rst + rst2 + rst7)
+    blob = bytearray(orbit + orient + c40)
+    resets = (("htcam_rst_cam2", RST_CAM2_RESUME),) if legacy else ()
+    for label, resume in resets + (("htcam_rst_cam7", RST_CAM7_RESUME),):
+        labels[label] = va + len(blob)
+        blob += b"\xc7\x86\xd0\x03\x00\x00\x00\x00\x00\x00"
+        blob += i_jmp(va + len(blob), resume)
 
     def fix(at_off, target):
         struct.pack_into("<i", blob, at_off + 1, target - (base_va + at_off + 5))
@@ -118,54 +118,88 @@ class CameraMod(BinaryMod):
         super().__init__("camera", "game/sys/game.dll", ())
 
     @staticmethod
-    def _patches(base_va=None, image_base=0x10000000):
-        labels = None if base_va is None else build_helpers(base_va)[1]
+    def _patches(base_va=None, image_base=0x10000000, legacy=False):
+        labels = None if base_va is None else build_helpers(base_va, legacy)[1]
         patched = None if labels is None else {
             ORBIT_POS: i_jmp(image_base + ORBIT_POS, labels["htcam_orbit"]) + b"\x90\x90",
             ORIENT_POS: i_jmp(image_base + ORIENT_POS, labels["htcam_orient"]) + b"\x90\x90",
-            RST_CAM2: i_jmp(image_base + RST_CAM2, labels["htcam_rst_cam2"]) + b"\x90",
             RST_CAM7: i_jmp(image_base + RST_CAM7, labels["htcam_rst_cam7"]) + b"\x90",
         }
+        if legacy and patched is not None:
+            patched[RST_CAM2] = i_jmp(image_base + RST_CAM2, labels["htcam_rst_cam2"]) + b"\x90"
 
         def replacement(offset, original):
             return original if patched is None else patched[offset]
 
-        return (
-            BytePatch("jump-table mode6", JT_MODE6, struct.pack("<I", JT_MODE6_ORIG),
-                      struct.pack("<I", JT_MODE6_PATCH)),
-            BytePatch("look_y reset", RESET30, RESET30_ORIG, RESET30_PATCH),
+        stock_camera2 = () if legacy else (
+            Anchor(JT_MODE6, struct.pack("<I", JT_MODE6_ORIG)),
+            Anchor(RST_CAM2, RST_CAM2_ANCHOR),
+        )
+        patches = (
+            BytePatch("look_y reset", RESET30, RESET30_ORIG, RESET30_PATCH, stock_camera2),
             BytePatch("orbit position", ORBIT_POS, ORBIT_POS_BYTES,
                       replacement(ORBIT_POS, ORBIT_POS_BYTES)),
             BytePatch("orbit orientation", ORIENT_POS, ORIENT_POS_BYTES,
                       replacement(ORIENT_POS, ORIENT_POS_BYTES)),
-            BytePatch("camera2 reset", RST_CAM2, RST_SETUP_ORIG,
-                      replacement(RST_CAM2, RST_SETUP_ORIG),
-                      (Anchor(RST_CAM2 + 6, RST_CAM2_ANCHOR[6:]),)),
             BytePatch("camera7 reset", RST_CAM7, RST_SETUP_ORIG,
                       replacement(RST_CAM7, RST_SETUP_ORIG),
                       (Anchor(RST_CAM7 + 6, RST_CAM7_ANCHOR[6:]),)),
         )
+        if not legacy:
+            return patches
+        return patches + (
+            BytePatch("jump-table mode6", JT_MODE6, struct.pack("<I", JT_MODE6_ORIG),
+                      struct.pack("<I", JT_MODE6_PATCH)),
+            BytePatch("camera2 reset", RST_CAM2, RST_SETUP_ORIG,
+                      replacement(RST_CAM2, RST_SETUP_ORIG),
+                      (Anchor(RST_CAM2 + 6, RST_CAM2_ANCHOR[6:]),)),
+        )
 
     @staticmethod
-    def _write(image, field):
+    def _write(image, field, legacy=False):
         for patch in CameraMod._patches(
             None if field == "original" else image.image_base + image.section(NEWSEC_NAME).virtual_address,
             image.image_base,
+            legacy,
         ):
             replacement = getattr(patch, field)
             image.data[patch.offset:patch.offset + len(replacement)] = replacement
 
     @staticmethod
-    def _valid_section(image):
+    def _valid_section(image, legacy=False):
         section = image.validate_appended_tail(NEWSEC_NAME)
         if (section.virtual_size, section.raw_size, section.flags) != (
             NEWSEC_SIZE, NEWSEC_SIZE, NEWSEC_FLAGS
         ):
             return False
         base_va = image.image_base + section.virtual_address
-        helpers, _labels = build_helpers(base_va)
+        helpers, _labels = build_helpers(base_va, legacy)
         expected = helpers + bytes(NEWSEC_SIZE - len(helpers))
         return image.data[section.raw_offset:section.raw_offset + NEWSEC_SIZE] == expected
+
+    def upgrade_legacy(self, image):
+        """Rewrite the 0.3.5 camera-2 orbit state in place as the current state."""
+        try:
+            if not any(section.name == NEWSEC_NAME for section in image.sections):
+                return False
+            section = image.section(NEWSEC_NAME)
+            base_va = image.image_base + section.virtual_address
+            states = [
+                patch.state(image.data)
+                for patch in self._patches(base_va, image.image_base, legacy=True)
+            ]
+            if any(state != PatchState.PATCHED for state in states) \
+                    or not self._valid_section(image, legacy=True):
+                return False
+            self._write(image, "original", legacy=True)
+            helpers, _labels = build_helpers(base_va)
+            image.data[section.raw_offset:section.raw_offset + NEWSEC_SIZE] = (
+                helpers + bytes(NEWSEC_SIZE - len(helpers))
+            )
+            self._write(image, "patched")
+            return True
+        except (PEError, struct.error):
+            return False
 
     def inspect(self, image):
         try:

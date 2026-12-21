@@ -9,6 +9,7 @@ from .config import CONFIG_DESTINATION, render_config
 from .errors import PatchError
 from .migration import normalize_to_pristine
 from .patch import PatchRunner, PatchState
+from .pe import PEImage
 from .quick_setup import QUICK_SETUP_DESTINATION, render_quick_setup
 
 
@@ -103,8 +104,9 @@ def adaptive_base(release, target, data):
     """Derive the unmodded base and installed components of an uncatalogued binary.
 
     Returns ``(base, components)`` only when every registered mod of the target
-    recognizes its patch sites, the installed mods restore cleanly, reapplying
-    them reproduces ``data`` exactly, and every mod applies to the base and
+    recognizes its patch sites (a released older patch state is first rewritten
+    as the current one), the installed mods restore cleanly, reapplying them
+    reproduces that state exactly, and every mod applies to the base and
     restores to it. Returns ``None`` otherwise.
     """
     mod_ids = tuple(
@@ -116,6 +118,11 @@ def adaptive_base(release, target, data):
     try:
         mods = load_binary_mods(release, mod_ids)
         images = {target: bytearray(data)}
+        for mod in mods:
+            upgrade = getattr(mod, "upgrade_legacy", None)
+            if upgrade is not None:
+                upgrade(PEImage.parse(images[target]))
+        data = bytes(images[target])
         runner = PatchRunner(images)
         states = runner.check(mods)
         if any(state not in (PatchState.ORIGINAL, PatchState.PATCHED) for state in states.values()):

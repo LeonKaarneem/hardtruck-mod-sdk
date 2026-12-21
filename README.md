@@ -1,6 +1,6 @@
 # Hard Truck Mod SDK and Modern Modpack
 
-**Hard Truck Mod SDK** is an unofficial modding toolkit and quality-of-life modpack for **18 Wheels of Steel: Hard Truck v1.2** by SCS Software. It provides reusable mod-development tools and modern gameplay improvements, including a 60 FPS engine cap, truck physics and handling fixes, an ETS-style chase camera, traffic AI cleanup, economy improvements, keyboard-accessible menus, and privacy-conscious crash reports.
+**Hard Truck Mod SDK** is an unofficial modding toolkit and quality-of-life modpack for **18 Wheels of Steel: Hard Truck v1.2** by SCS Software. It provides reusable mod-development tools and modern gameplay improvements, including a 60 FPS engine cap, truck physics and handling fixes, an ETS-style chase camera, quieter traffic logging, economy improvements, keyboard-accessible menus, and privacy-conscious crash reports.
 
 Players can install the finished Hard Truck mod without Python. Mod authors can use the SDK's manifests, PE patching, migration support, deterministic builds, and test harnesses to create their own Hard Truck mods.
 
@@ -30,7 +30,7 @@ The Quick Setup information panel lists the components enabled by the completed 
 | Driver definitions | Lower AI-driver delay chance, salary, and share demand | Yes |
 | Camera | Mouse-orbit chase camera with the stock cabin camera | No |
 | Physics | Fewer shoulder/tunnel-edge dead stops and corrected trailer mass | No |
-| AI | Traffic despawn cleanup and reduced log spam | No |
+| AI | Silences the removal log spam of scripted menu and demo traffic | No |
 | Keyboard navigation | Tab focus, Enter activation, and keyboard-adjusted sliders | No |
 | Windows cursor pause input | Absolute pause-menu input and captured input on resume | No |
 | 60 FPS cap | Absolute-deadline engine frame cap for high-FPS physics stability | No |
@@ -41,7 +41,7 @@ The Quick Setup information panel lists the components enabled by the completed 
 ## Controls and display
 
 - `~` opens the console.
-- `1` selects the stock cabin camera; `2` selects the mouse-orbit chase camera; `3`–`7` retain their stock camera roles.
+- `1` selects the stock cabin camera; `7` selects the mouse-orbit chase camera; `2`–`6` retain their stock camera roles.
 - `F6` teleports to service, `F7` to gas, and `F8` to a weigh station.
 - `F9` toggles the debug camera, `F10` toggles tickets, and `F12` takes a screenshot.
 - Tab and Shift+Tab move through native menu controls, Enter activates the focused control, and Left/Right adjusts focused sliders.

@@ -60,8 +60,7 @@ class CameraStructureTests(unittest.TestCase):
         module = camera_module()
         blob, labels = module.build_helpers(BASE_VA)
         self.assertEqual(set(labels), {
-            "htcam_orbit", "htcam_orient", "htcam_clamp40",
-            "htcam_rst_cam2", "htcam_rst_cam7",
+            "htcam_orbit", "htcam_orient", "htcam_clamp40", "htcam_rst_cam7",
         })
         self.assertNotIn(IAT_CALL, blob)
         self.assertFalse(any("cab" in label or "clamp80" in label for label in labels))
@@ -69,16 +68,48 @@ class CameraStructureTests(unittest.TestCase):
             "CAB", "CAB_ANCHOR", "CAB_RESUME", "CAB_ROTATE_IAT",
             "CAB_PITCH_HI", "CAB_PITCH_LO", "cab_clamp_routine",
         )))
-        c40 = blob[labels["htcam_clamp40"] - BASE_VA:labels["htcam_rst_cam2"] - BASE_VA]
+        c40 = blob[labels["htcam_clamp40"] - BASE_VA:labels["htcam_rst_cam7"] - BASE_VA]
         self.assertEqual(c40, bytes.fromhex(
             "8b86d0030000b90000204239c87e0389c8c3"
-            "b9000020c139c87d0289c8c3"
+            "b9000020c239c8760289c8c3"
         ))
         self.assertEqual(module.ORBIT_POS, 0x33708)
         self.assertEqual(module.ORIENT_POS, 0x3386F)
         self.assertEqual(module.ORBIT_POS_RESUME, 0x1003370F)
         self.assertEqual(module.ORIENT_POS_RESUME, 0x10033876)
         self.assertNotIn("cab hook", [patch.name for patch in module.CameraMod._patches()])
+
+
+class OrbitPitchLimitTests(unittest.TestCase):
+    @staticmethod
+    def limited(routine, pitch):
+        """Evaluate the clamp routine's two integer compares for one pitch."""
+        signed = lambda bits: struct.unpack("<i", struct.pack("<I", bits))[0]
+        value, = struct.unpack("<I", struct.pack("<f", pitch))
+        high, = struct.unpack_from("<I", routine, 7)
+        low, = struct.unpack_from("<I", routine, 19)
+        if signed(value) > signed(high):
+            value = high
+        else:
+            below = {0x76: value > low, 0x7D: signed(value) < signed(low)}[routine[25]]
+            value = low if below else value
+        return struct.unpack("<f", struct.pack("<I", value))[0]
+
+    def test_pitch_is_limited_in_both_directions(self):
+        module = camera_module()
+        routine = module.clamp_routine(module.ORB_PITCH_LO, module.ORB_PITCH_HI)
+        for pitch, expected in (
+            (0.0, 0.0), (15.0, 15.0), (40.0, 40.0), (41.0, 40.0), (500.0, 40.0),
+            (-5.0, -5.0), (-40.0, -40.0), (-41.0, -40.0), (-190.0, -40.0),
+        ):
+            with self.subTest(pitch=pitch):
+                self.assertEqual(self.limited(routine, pitch), expected)
+
+    def test_released_035_routine_did_not_limit_downward_pitch(self):
+        module = camera_module()
+        routine = module.clamp_routine(module.ORB_PITCH_LO_035, module.ORB_PITCH_HI, legacy=True)
+        self.assertEqual(self.limited(routine, -190.0), -190.0)
+        self.assertEqual(self.limited(routine, -5.0), -10.0)
 
 
 class PESectionTests(unittest.TestCase):
@@ -192,6 +223,13 @@ class CameraRoundTripTests(unittest.TestCase):
         self.assertEqual(patches["orbit position"].state(patched.data), PatchState.PATCHED)
         self.assertEqual(patches["orbit orientation"].state(patched.data), PatchState.PATCHED)
         self.assertNotIn("cab hook", patches)
+        module = camera_module()
+        self.assertFalse({"jump-table mode6", "camera2 reset"} & set(patches))
+        for offset, size in (
+            (module.JT_MODE6, 4),
+            (module.RST_CAM2, len(module.RST_CAM2_ANCHOR)),
+        ):
+            self.assertEqual(patched.data[offset:offset + size], self.game[offset:offset + size])
 
         runner.restore([mod])
         restored = PEImage.parse(images["game/sys/game.dll"])
