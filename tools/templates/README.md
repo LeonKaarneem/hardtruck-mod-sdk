@@ -22,7 +22,7 @@ Run `./INSTALL.sh "/path/to/game"` with the folder containing `prism3d.exe`. Thi
 
 ## Controls and display
 
-`~` opens the console; `2` selects the mouse-orbit chase camera. F6 teleports to service, F7 to gas, F8 to a weigh station, F9 toggles the debug camera, F10 toggles tickets, and F12 takes a screenshot. Tab and Shift+Tab move through native menu controls, Enter activates the focused control, and Left/Right adjusts focused sliders.
+`~` opens the console; `7` selects the mouse-orbit chase camera. F6 teleports to service, F7 to gas, F8 to a weigh station, F9 toggles the debug camera, F10 toggles tickets, and F12 takes a screenshot. Tab and Shift+Tab move through native menu controls, Enter activates the focused control, and Left/Right adjusts focused sliders.
 
 With Configuration and Keyboard navigation installed, the main menu has larger text and targets. Options Graphics/Sound/Controls selectors have larger text, `>` keyboard-focus cues, and `[x]` selected-page cues without enlarged targets. The Set Up Company screen has a dark native **Quick Setup** panel identifying the unofficial mod, summarizing the improvements and installed-feature choices, plus a larger OK target. The stock company fields remain in place; dense option rows and HUD text are unchanged. The main menu shows **Hard Truck Modern 0.3.5** at lower right. All five Credits pages retain their stock content and add persistent **Hard Truck Modern** and **MOD SDK: LeonKaarneem** lines below it.
 
@@ -30,7 +30,7 @@ Controls supports `m_sensitivity` values from 0.05 through 5.00 in 0.01 steps. B
 
 The default-enabled **Windows cursor** component requires Configuration and **Windows cursor pause input**. Lifecycle rendering selects absolute Windows screen coordinates at startup through `exec windows_cursor.cfg` in `game/usr/config.cfg`; there is no binary startup hook. ESC pause uses absolute input and resumes relative camera input without forcing capture in the main UI. Absolute coordinates are independent of `m_sensitivity`; without Windows cursor, relative software-cursor scaling still occurs exactly once when Software cursor sensitivity is selected. Clean quit can remove the exec, which lifecycle or reinstall reapplies when needed rather than automatically restoring it through a binary startup hook. Wine/Xvfb verification confirms ESC Cancel and Save-open hit testing, but the nested Save dialog Cancel does not close under Wine and remains a limitation. Native Windows pointer scaling is unverified, and the simulated-4K Wine absolute-click activation limitation also occurs in the stock game.
 
-Key 1 retains the stock cabin camera: left/right look behaves as in the unmodified game, and vertical-look inputs do not modify the cabin view. Key 2 retains the modified mouse-orbit chase camera.
+Key 1 retains the stock cabin camera: left/right look behaves as in the unmodified game, and vertical-look inputs do not modify the cabin view. Key 7 selects the modified mouse-orbit chase camera, and keys 2–6 keep their stock views.
 
 The default **60 FPS cap** component limits engine frames to approximately 60 FPS to avoid high-frame-rate physics bugs. It uses the existing engine clock and does not change physics timing or require a renderer API. The cap busy-waits when a frame is early. Renderer vsync remains optional; use either d3d8to9 or the native DX8 vsync patch, not both, because they replace the same `sys/dx8.dll`.
 
@@ -38,7 +38,7 @@ Widescreen uses Vert- (a cropped vertical view). For the original field of view,
 
 ## Limitations and troubleshooting
 
-Physics fixes do not repair broken fixed map collision at some bridges, weigh stations, and sector joins. Traffic cleanup also does not eliminate all AI stops; some junction and stopped-traffic freezes remain.
+Physics fixes do not repair broken fixed map collision at some bridges, weigh stations, and sector joins. The AI component only silences a log message and does not change traffic behavior; some junction and stopped-traffic freezes remain.
 
 Space is not generic menu activation. There is no generic screen-reader support, reduced-motion mode, or runtime text scaling. Dynamic binding rows are not verified keyboard-navigable, and device-dependent joystick controls need real-hardware testing. Native Windows and native pointer/edge activation remain unverified; accessibility acceptance ran under Wine/Xvfb.
 

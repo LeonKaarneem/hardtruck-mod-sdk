@@ -37,9 +37,9 @@ Every entry is processed to replace username, computer name, home/game/package p
 | `handling_defs` | Quicker steering, stronger brakes, torque recovery across the fleet | Yes |
 | `economy_def` | Cargo pay +40%; damage penalty reduced to 60% | Yes |
 | `driver_def` | Lower AI-driver delay chance, salary, and share demand | Yes |
-| `camera` | Mouse-orbit chase camera (key 2); stock cabin camera | No |
+| `camera` | Mouse-orbit chase camera (key 7); stock cabin camera | No |
 | `physics` | Reduces shoulder/tunnel-edge dead stops, velocity snap, and trailer-mass error | No |
-| `ai` | Fixes menu/demo traffic despawn cleanup and its log spam/pool leak | No |
+| `ai` | Silences the removal log spam of scripted menu/demo traffic cars | No |
 | `ui_keyboard` | Tab/Shift+Tab focus navigation and Enter activation in native menus | No |
 | `windows_cursor_input` | Absolute pause-menu input and captured input on resume | No |
 | `frame_cap` | Absolute-deadline 60 FPS engine cap using the existing engine clock | No |
@@ -59,7 +59,7 @@ Controls supports `m_sensitivity` values from 0.05 through 5.00 in 0.01 steps. B
 
 The default-enabled `windows_cursor` component requires `config` and `windows_cursor_input`. Lifecycle rendering selects absolute Windows screen coordinates at startup through `exec windows_cursor.cfg` in `game/usr/config.cfg`; there is no binary startup hook. ESC pause uses absolute input and resumes relative camera input without forcing capture in the main UI. Absolute coordinates are independent of `m_sensitivity`; without `windows_cursor`, relative `ui_cursor` scaling still occurs exactly once. Clean quit can remove the exec, which lifecycle or reinstall reapplies when needed rather than automatically restoring it through a binary startup hook. Wine/Xvfb verification confirms ESC Cancel and Save-open hit testing, but the nested Save dialog Cancel does not close under Wine and remains a limitation. Native Windows pointer scaling is unverified, and the simulated-4K Wine absolute-click activation limitation also occurs in the stock game.
 
-Key 2 selects the mouse-orbit chase camera; keys 1 and 3–7 retain their stock camera roles. F6 teleports to service, F7 to gas, F8 to a weigh station, F9 toggles the debug camera, F10 toggles tickets, and F12 takes a screenshot.
+Key 7 selects the mouse-orbit chase camera; keys 1–6 retain their stock camera roles. F6 teleports to service, F7 to gas, F8 to a weigh station, F9 toggles the debug camera, F10 toggles tickets, and F12 takes a screenshot.
 
 The default `frame_cap` component avoids the original high-frame-rate physics bugs with an absolute 16,667 microsecond engine-clock schedule. It does not set a constant physics delta or call a renderer API, and it busy-waits when a frame is early. Renderer vsync is optional on Windows 10/11: use [d3d8to9](https://github.com/crosire/d3d8to9) with your driver's vsync, restoring stock `sys/dx8.dll` before running Setup, or select native `dx8_vsync` without a wrapper.
 
@@ -89,7 +89,7 @@ The built-in cap works with OpenGL and DX8 under Wine; these optional renderer s
 ## Known limitations
 
 - Physics fixes do not repair broken collision geometry at some bridges, weigh stations, and sector joins. Save before known trouble spots.
-- AI cleanup does not fix every traffic stop: junction-counter gridlock and some stopped-car freezes remain.
+- The AI component only silences a log message: scripted menu/demo traffic cars are not despawned, and junction-counter gridlock and some stopped-car freezes remain.
 - Definition changes require a new profile. There is no save migration path.
 - Space is not generic menu activation. There is no generic screen-reader interface, reduced-motion mode, or runtime text-scale setting; the larger text is a fixed, scoped preset. Dynamically generated binding rows are not verified keyboard-navigable, and device-dependent joystick controls need real-hardware verification. Accessibility interactions were live-tested under Wine/Xvfb, not native Windows; native pointer behavior and pointer-edge activation remain unverified.
 - Hor+ FOV is not available. Renderer integrity checks and the engine's software-transformed vertex path prevent a safe patch.

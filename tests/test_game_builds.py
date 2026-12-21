@@ -14,6 +14,9 @@ from htmod import lifecycle
 from htmod.manifest import load_release
 from htmod.patch import PatchState
 from htmod.pe import PEImage
+from htmod.runner import adaptive_base
+from tests.legacy_variants import release_035_image
+from tests.release_fixtures import current_binary_images
 from tools import build_windows_release
 
 TARGET = "game/sys/game.dll"
@@ -90,6 +93,84 @@ class GameBuildTests(unittest.TestCase):
         self.assertEqual(len(stub), len(ai.STUB_BYTES))
         image = with_timestamp(pristine_game(), JANUARY_2003)
         self.assertEqual(ai.MOD.inspect(image), PatchState.FOREIGN)
+
+
+def highlow_relocations(image):
+    directory, size = struct.unpack_from("<II", image.data, image.optional_offset + 96 + 5 * 8)
+    offset = image.rva_to_offset(directory, size)
+    end = offset + size
+    sites = set()
+    while offset < end:
+        page, block = struct.unpack_from("<II", image.data, offset)
+        if block == 0:
+            break
+        for index in range((block - 8) // 2):
+            entry = struct.unpack_from("<H", image.data, offset + 8 + 2 * index)[0]
+            if entry >> 12 == 3:
+                sites.add(page + (entry & 0xFFF))
+        offset += block
+    return sites
+
+
+class ScriptedTrafficTests(unittest.TestCase):
+    def test_removal_slot_stays_on_the_stock_stub_and_only_its_log_call_is_skipped(self):
+        ai = patch_module("ai")
+        image = PEImage.parse(bytearray(pristine_game()))
+        slot = image.va_to_offset(ai.UI_VTABLE + ai.SLOT93_OFF, 4)
+        stub = image.va_to_offset(ai.UI_STUB, len(ai.STUB_BYTES))
+        ai.MOD.apply(image)
+        self.assertEqual(ai.MOD.inspect(image), PatchState.PATCHED)
+        self.assertEqual(struct.unpack_from("<I", image.data, slot)[0], ai.UI_STUB)
+        expected = bytearray(ai.STUB_BYTES)
+        expected[ai.LOG_CALL_OFF:ai.LOG_CALL_OFF + 2] = b"\xeb\x04"
+        self.assertEqual(bytes(image.data[stub:stub + len(expected)]), bytes(expected))
+        self.assertEqual(expected[ai.LOG_CALL_OFF + 2 + 4:], b"\x83\xc4\x08\xc3")
+
+    def test_patched_bytes_do_not_overlap_a_relocated_operand(self):
+        ai = patch_module("ai")
+        image = PEImage.parse(bytearray(pristine_game()))
+        stub_rva = ai.UI_STUB - image.image_base
+        relocated = {
+            site + index for site in highlow_relocations(image) for index in range(4)
+        }
+        self.assertIn(stub_rva + ai.LOG_CALL_OFF + 2, relocated)
+        patched = {stub_rva + ai.LOG_CALL_OFF, stub_rva + ai.LOG_CALL_OFF + 1}
+        self.assertFalse(patched & relocated)
+
+
+class Release035UpgradeTests(unittest.TestCase):
+    def test_ai_rewrites_the_released_slot_redirect_as_the_current_state(self):
+        ai = patch_module("ai")
+        game, _ = current_binary_images()
+        image = PEImage.parse(release_035_image(ROOT / "missing-payload", "00100"))
+        self.assertEqual(ai.MOD.inspect(image), PatchState.FOREIGN)
+        self.assertTrue(ai.MOD.upgrade_legacy(image))
+        self.assertEqual(bytes(image.data), game["00100"])
+        self.assertFalse(ai.MOD.upgrade_legacy(image))
+
+    def test_camera_rewrites_the_released_camera_2_orbit_as_the_current_state(self):
+        camera = patch_module("camera")
+        game, _ = current_binary_images()
+        for name in ("00001", "11111"):
+            with self.subTest(variant=name):
+                image = PEImage.parse(release_035_image(ROOT / "missing-payload", name))
+                self.assertEqual(camera.MOD.inspect(image), PatchState.FOREIGN)
+                self.assertTrue(camera.MOD.upgrade_legacy(image))
+                self.assertEqual(camera.MOD.inspect(image), PatchState.PATCHED)
+                self.assertFalse(camera.MOD.upgrade_legacy(image))
+        image = PEImage.parse(release_035_image(ROOT / "missing-payload", "00001"))
+        camera.MOD.upgrade_legacy(image)
+        self.assertEqual(bytes(image.data), game["00001"])
+
+    def test_every_released_035_state_resolves_to_its_base_and_components(self):
+        release = load_release(ROOT)
+        pristine = pristine_game()
+        for name, variant in release.game_variants.items():
+            with self.subTest(variant=name):
+                source = bytes(release_035_image(ROOT / "missing-payload", name))
+                base, components = adaptive_base(release, TARGET, source)
+                self.assertEqual(base, pristine)
+                self.assertEqual(set(components), set(variant.components))
 
 
 class VerifiedEditionTests(unittest.TestCase):

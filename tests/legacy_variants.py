@@ -45,7 +45,33 @@ RELEASE_030_UI_GAME_SHA256 = {
     "1110": "0c44694c264b0074f963753413b6f52b2c328c273c36355b5f88175173bcbd79",
     "1111": "42fd32de8059823bc13361948cbc7edfb7da561b67e1968889bf5739434a81d2",
 }
-CURRENT_ALL_COMPONENTS_SHA256 = "0f7d5cf88052aafbb9c51a940eee8cc09d548bf6c1e02194d4c3a56504b1436d"
+RELEASE_035_GAME_SHA256 = {
+    "00001": "434d44bb5d354e46200f0f6db32fd723d9181a11bedc339261f0e89d4ffc8370",
+    "00011": "e22b204f62a80115d5cd5a66152130da1dd50317499782acf34bc3843fc26f20",
+    "00100": "b24dd16859d02ba13e022399ad3d11ac7174c734fdc0b052da854dc715c02432",
+    "00101": "7d397bea5851fafc7e55ee59640d01044f7f4edaf01ddfffbfeabd945bdd3b5e",
+    "00110": "a98cb455f390e426054bf092799db6185f0721e6a3781cbf3e55f472f262ab97",
+    "00111": "8f91917465e7866066e89305ae21c7118c2199aa219218f380f81f187dd31eff",
+    "01001": "3edfec132f8e5d287f4c97a58388781cd933d2bdd2a8b4023d4dce8de3c14666",
+    "01011": "4e2f51d5c0526c7c484fb69f3ae099c31dd86c66bee6253b601828172964fd19",
+    "01100": "146f1106906d87442b3a0eae794fc1db6c636e50ed08eb244fa6cfce47579b1c",
+    "01101": "4500c25b1d1599091a952c20e12c98454f515938f6eecc1d1978cbfe50345716",
+    "01110": "382d90eeb6690c03a8f118870fb832d01ca66697f43ae84a31b6549ffc6537ef",
+    "01111": "223f59301cdff7bd30f1b544b2c6581381347b6c6a353bd1a2bc41f39097e516",
+    "10001": "5bf0614a4a7982e052232042b767ef7d07f92b0d47e1f6693827bb0d39180835",
+    "10011": "4191dcddb8365aeda953f52df2c7bb57ebbdc852f5fa6245f19635757c0e0621",
+    "10100": "6c2788aea6aa9d671a1855d324c3a5cda94fe3befb0a97d8ce4d7ffd865682a4",
+    "10101": "a6547b92a104bd6dd78cfac0fcc1037f901c76d450e45a8b3858a66b43fe1444",
+    "10110": "b5ae45c793da79ded608ff62487d718bd73492d84cdd5336ca769ef812eef9a6",
+    "10111": "1b7a7beb759b8079f80efbf02ed178a75739efa5bee79232d05ef97d3d5d8d0e",
+    "11001": "17d1e1eb41c8c303e33f347437bf8bbb2edb3772682e8c3637b655d0f746652d",
+    "11011": "3931c0ab84296ea440c57d3084093bb23057386d8da72d21242e3ef678dd1c78",
+    "11100": "05fee405146ab355b3e49261d045be342a339a870d726776524fbfaf3342955a",
+    "11101": "e5c6fe667a94088eeaf9e7950c3a48e04caed480f2322ea8d87c63ee8d41266c",
+    "11110": "d50131e1409f79bb7dc097c6d22c27862c67817f983f5e233794cd2e9a971bbd",
+    "11111": "0f7d5cf88052aafbb9c51a940eee8cc09d548bf6c1e02194d4c3a56504b1436d",
+}
+CURRENT_ALL_COMPONENTS_SHA256 = "a97f8c291e2f1863a2b980b63802b3b358a68da37c3cb3b2f0032c153e6926e0"
 
 
 def apply_fixture(image, filename, replacement_field):
@@ -78,8 +104,17 @@ def current_image(payload, name):
     return current_binary_images()[0][name]
 
 
-def write_fixed_eye_variant(payload, name, destination):
+def release_035_image(payload, name):
     image = bytearray(current_image(payload, name))
+    if int(name, 2) & 1:
+        apply_fixture(image, "release_035_camera_delta.json", "release_035_hex")
+    if int(name, 2) & 4:
+        apply_fixture(image, "release_035_ai_delta.json", "release_035_hex")
+    return image
+
+
+def write_fixed_eye_variant(payload, name, destination):
+    image = release_035_image(payload, name)
     apply_fixture(image, "fixed_eye_camera_delta.json", "fixed_eye_hex")
     if int(name, 2) & 8:
         restore_030_controls(image)
@@ -88,7 +123,7 @@ def write_fixed_eye_variant(payload, name, destination):
 
 
 def write_legacy_variant(payload, name, destination):
-    image = bytearray(current_image(payload, name))
+    image = release_035_image(payload, name)
     if int(name, 2) & 1:
         apply_fixture(image, "fixed_eye_camera_delta.json", "fixed_eye_hex")
         apply_fixture(image, "legacy_camera_delta.json", "legacy_hex")
@@ -101,9 +136,17 @@ def write_legacy_variant(payload, name, destination):
 
 
 def write_030_ui_variant(payload, name, destination):
-    image = bytearray(current_image(payload, name))
+    image = release_035_image(payload, name)
     restore_030_controls(image)
     digest = hashlib.sha256(image).hexdigest()
     assert digest == RELEASE_030_UI_GAME_SHA256[name]
+    Path(destination).write_bytes(image)
+    return digest
+
+
+def write_035_variant(payload, name, destination):
+    image = release_035_image(payload, name)
+    digest = hashlib.sha256(image).hexdigest()
+    assert digest == RELEASE_035_GAME_SHA256[name]
     Path(destination).write_bytes(image)
     return digest
