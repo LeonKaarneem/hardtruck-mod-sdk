@@ -56,7 +56,7 @@ class QuickSetupRendererTests(unittest.TestCase):
 
     def test_config_and_keyboard_use_one_compact_line(self):
         content = render_quick_setup(self.template, ("ui_keyboard", "config"))
-        self.assertIn(b'value:"UNOFFICIAL MOD - Hard Truck Modern 0.3.6<br>', content)
+        self.assertIn(b'value:"UNOFFICIAL MOD - Hard Truck Modern 0.3.7<br>', content)
         self.assertIn(b"<br>Enabled: configuration, keys\"\r\n", content)
         self.assertNotIn(b"<br>Enabled: configuration, keys<br>", content)
 
@@ -92,7 +92,7 @@ class QuickSetupRendererTests(unittest.TestCase):
         content = render_quick_setup(self.template, ("config", "ui_keyboard"))
         self.assertEqual(content.count(b"\n"), content.count(b"\r\n"))
         expected_value = (
-            b"UNOFFICIAL MOD - Hard Truck Modern 0.3.6<br>"
+            b"UNOFFICIAL MOD - Hard Truck Modern 0.3.7<br>"
             b"Enabled: configuration, keys"
         )
         before, separator, after = self.template.partition(QUICK_SETUP_VALUE.encode("utf-8"))

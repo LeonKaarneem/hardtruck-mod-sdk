@@ -1,12 +1,12 @@
-# Hard Truck: 18 Wheels of Steel - Modern 0.3.6
+# Hard Truck: 18 Wheels of Steel - Modern 0.3.7
 
-A quality-of-life mod for **18 Wheels of Steel: Hard Truck v1.2** (SCS Software, 2002). The supported player package is `HardTruckModern-0.3.6.zip`: it installs manifest-owned data and registered binary components with backups and uninstall support, without requiring Python. **No original game executable or DLL is shipped.** The included frozen `htmod.exe` normalizes recognized installed binaries and builds the selected current variants locally; only the user's actual incoming files are backed up.
+A quality-of-life mod for **18 Wheels of Steel: Hard Truck v1.2** (SCS Software, 2002). The supported player package is `HardTruckModern-0.3.7.zip`: it installs manifest-owned data and registered binary components with backups and uninstall support, without requiring Python. **No original game executable or DLL is shipped.** The included frozen `htmod.exe` normalizes recognized installed binaries and builds the selected current variants locally; only the user's actual incoming files are backed up.
 
 > **Start a new profile after installing definition changes.** Existing saves are version-checked against those definitions and will not load. Setup preserves save files but cannot migrate them; back up `game/usr/save/` first.
 
 ## Install on Windows
 
-1. Extract `HardTruckModern-0.3.6.zip` completely.
+1. Extract `HardTruckModern-0.3.7.zip` completely.
 2. Close the game and run `Setup.bat` in the extracted folder.
 3. Choose **Install all**, or **Choose components** for a custom install.
 4. Setup checks Steam libraries, common Program Files/GOG locations, and previous installations. Confirm a detected folder, choose from the numbered list, or enter the folder containing `prism3d.exe` manually.
@@ -47,7 +47,7 @@ Every entry is processed to replace username, computer name, home/game/package p
 | `windows_cursor` | Absolute Windows screen coordinates for menu navigation | No |
 | `dx8_vsync` | Native DX8 vsync for the stock renderer | No |
 
-With Configuration installed, the main menu shows **Hard Truck Modern 0.3.6** at lower right. The native Set Up Company screen also identifies the unofficial mod and lists the components enabled by the completed installation without moving stock controls. All five native Credits pages retain their stock content and add persistent **Hard Truck Modern** and **MOD SDK: LeonKaarneem** lines below it.
+With Configuration installed, the main menu shows **Hard Truck Modern 0.3.7** at lower right. The native Set Up Company screen also identifies the unofficial mod and lists the components enabled by the completed installation without moving stock controls. All five native Credits pages retain their stock content and add persistent **Hard Truck Modern** and **MOD SDK: LeonKaarneem** lines below it.
 
 ## Controls and display
 
@@ -69,7 +69,7 @@ Widescreen is Vert- (cropped vertically). For the original field of view, use a 
 
 ## Linux / Wine
 
-Use a 64-bit Wine prefix (required for the 64-bit patcher; it still runs the 32-bit game) and install the game normally. Extract `HardTruckModern-0.3.6.zip`, then run the generated install-all script with the folder containing `prism3d.exe`:
+Use a 64-bit Wine prefix (required for the 64-bit patcher; it still runs the 32-bit game) and install the game normally. Extract `HardTruckModern-0.3.7.zip`, then run the generated install-all script with the folder containing `prism3d.exe`:
 
 ```sh
 ./INSTALL.sh "/path/to/18 Wheels of Steel Hard Truck"
@@ -77,14 +77,13 @@ Use a 64-bit Wine prefix (required for the 64-bit patcher; it still runs the 32-
 
 The POSIX-shell path needs `sha256sum`, standard shell utilities, and Wine with `winepath`, not Python or PowerShell. It invokes the same frozen `htmod.exe` as Windows to normalize recognized executable/game/DX8 inputs and stage the all-components variants locally, then validates data payloads and staged hashes before recording changes. Unknown binaries, symlinks, and existing non-regular destinations are refused. Originals plus `installation.tsv` go to a timestamped `installer/backups/shell-*` directory. `--yes` skips the confirmation prompt for automation. An ordinary mid-install failure rolls back earlier files in reverse order from these backups. A crash, power loss, or `kill -9` can interrupt recovery itself; in that case use the retained `installation.tsv` and `files/` backups to restore manually. This simple path has no component selection or automatic uninstaller. Start a **new profile** after installation.
 
-For playing under Wine, prefer these settings in `game/usr/config.cfg`:
+For playing under Wine, prefer the OpenGL renderer in `game/usr/config.cfg`:
 
 ```text
 uset r_device "gl"
-uset gl_sync "1"
 ```
 
-The built-in cap works with OpenGL and DX8 under Wine; these optional renderer settings only select the renderer and its vsync behavior. Start a new profile after definition changes.
+The installed configuration sets `uset gl_sync "1"`, so the OpenGL renderer syncs every frame; the game shows it as Sync Every Frame in the graphics options. The built-in cap works with OpenGL and DX8 under Wine. Start a new profile after definition changes.
 
 ## Known limitations
 

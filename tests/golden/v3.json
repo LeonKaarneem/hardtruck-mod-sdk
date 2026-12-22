@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release": "0.3.6",
+  "release": "0.3.7",
   "pristine": {
     "game_dll": "eb01589a2f6c05e67623a26994b0167df20536e976012f0d470ed526e54292e3",
     "dx8_dll": "7dcdca3c8c01dd03650507da1264d5322f8d8f3587f731201dc0e0e49dbbd66c",
@@ -58,7 +58,7 @@
     "windows_cursor": ["data/windows_cursor.cfg"]
   },
   "data_payloads": {
-    "data/config.cfg": "d43e4ceb94ae1d49d47cbf5008badb5e6b58888f910aa59c0569282d855a66a5",
+    "data/config.cfg": "4ed5b88f1ed6adb150002e40e119712d2331736b5abf81412abf4ea18cdae0de",
     "data/defs/driver_base.def": "e611c8e8cf305f57aefd50ea536224aa68bb56a1926dbecfdb60fc6a5bded06c",
     "data/defs/management/base.def": "17be5c71faa7920f2494bc243d61dfcb95fda8f3faa3ed6f65d6c6897ff0aa7f",
     "data/defs/truck1.def": "66cd86ec0a88d8306aade6c129eb421f1f3a232a2bde8ad4799173f1a360e6e6",
@@ -72,8 +72,8 @@
     "data/defs/truck_base.def": "76c6df28a98888632eb9aa3eb93be19ae1d4d6f3b1adfd99eb5dc1f3c2df514c",
     "data/defs/ui/btn.def": "1d2128e614890db9ac80ee3385fb5c2ca5650b73dd284edd0296a153b5453ad6",
     "data/defs/ui/txt.def": "c183801602bcd623b97f7e191268ab71bc9fe863f7ff9d9edd8dee442a0df26d",
-    "data/ui/cosetup.sc": "d30e27524437d17d5c504ef0226a13a2ee4e1cd9d41846dad0fc0dd0f602a5aa",
-    "data/ui/mmain.sc": "45c64189a74895e027633985e231f760816ab43a10fce38667099ce3c474be33",
+    "data/ui/cosetup.sc": "74c454b875c57c685ec53573410461bc054585942c4508ae8c49a8f6026ec506",
+    "data/ui/mmain.sc": "16e6632363d1c3cea7f31d340bde9af9c99d20ae5580ac552e0a7b860f9c6102",
     "data/ui/moptions.sc": "558a472d70a47eeffb91a48360652678d59c048cd09791399a7ced4c4c285da6",
     "data/ui/options/mgraphics.sc": "4235c81493251adc4ff8d7ceedc4b150cdb87db9159c133b4bda7869c4c60bc2",
     "data/ui/options/mcontrols.sc": "c9b6c95ed5a1146968ba4ea87471d22b51576d394e8d074d3952e80abe63dce3",
@@ -81,7 +81,7 @@
     "data/windows_cursor.cfg": "ad9d60d73df2b6815257c6ae9e82d19031dc8457de004be9c843bc284157fc83"
   },
   "source_data": {
-    "config.cfg": "fe63df8027043962ff682085b8d0be5ac64a4edaf191271a84054f4cfa778ae0",
+    "config.cfg": "27384a339bfc0e59ca0bc721f5ba12b0731379a78246cd7d1d57c42bbc51b3dd",
     "defs/driver_base.def": "e611c8e8cf305f57aefd50ea536224aa68bb56a1926dbecfdb60fc6a5bded06c",
     "defs/management/base.def": "17be5c71faa7920f2494bc243d61dfcb95fda8f3faa3ed6f65d6c6897ff0aa7f",
     "defs/truck1.def": "66cd86ec0a88d8306aade6c129eb421f1f3a232a2bde8ad4799173f1a360e6e6",
@@ -95,8 +95,8 @@
     "defs/truck_base.def": "76c6df28a98888632eb9aa3eb93be19ae1d4d6f3b1adfd99eb5dc1f3c2df514c",
     "defs/ui/btn.def": "1d2128e614890db9ac80ee3385fb5c2ca5650b73dd284edd0296a153b5453ad6",
     "defs/ui/txt.def": "c183801602bcd623b97f7e191268ab71bc9fe863f7ff9d9edd8dee442a0df26d",
-    "ui/cosetup.sc": "49e998f854bd4b366b50dc40091b22c80285a9d5b89b0859b7c847fe924b9592",
-    "ui/mmain.sc": "45c64189a74895e027633985e231f760816ab43a10fce38667099ce3c474be33",
+    "ui/cosetup.sc": "9688dfa9675f7cb9de8c5676c9cf4c68143dc16eb09e907d1d347dde3a1d7b76",
+    "ui/mmain.sc": "16e6632363d1c3cea7f31d340bde9af9c99d20ae5580ac552e0a7b860f9c6102",
     "ui/moptions.sc": "558a472d70a47eeffb91a48360652678d59c048cd09791399a7ced4c4c285da6",
     "ui/options/mgraphics.sc": "4235c81493251adc4ff8d7ceedc4b150cdb87db9159c133b4bda7869c4c60bc2",
     "ui/options/mcontrols.sc": "c9b6c95ed5a1146968ba4ea87471d22b51576d394e8d074d3952e80abe63dce3",
@@ -107,6 +107,6 @@
   "sanitized_config_line_endings": "lf_with_windows_cursor_exec_crlf",
   "marker": {
     "file": "data/ui/mmain.sc",
-    "block_crlf": "\tspawn txt_common {\r\n\t\tvalue:\"Hard Truck Modern 0.3.6\"\r\n\t\tlook:\"1\"\r\n\t\tcoords:\"704.000000 716.000000 1008.000000 740.000000\"\r\n\t\tarea:\"704.000000 716.000000 1008.000000 740.000000\"\r\n\t}\r\n"
+    "block_crlf": "\tspawn txt_common {\r\n\t\tvalue:\"Hard Truck Modern 0.3.7\"\r\n\t\tlook:\"1\"\r\n\t\tcoords:\"704.000000 716.000000 1008.000000 740.000000\"\r\n\t\tarea:\"704.000000 716.000000 1008.000000 740.000000\"\r\n\t}\r\n"
   }
 }

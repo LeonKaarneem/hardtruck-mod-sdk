@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "windows_cursor",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "kind": "data",
   "setup": {
     "label": "Windows cursor",
