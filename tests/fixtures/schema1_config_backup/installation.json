@@ -6,14 +6,14 @@
   "entries": [
     {
       "destination": "game/usr/config.cfg",
-      "installed_sha256": "d43e4ceb94ae1d49d47cbf5008badb5e6b58888f910aa59c0569282d855a66a5",
+      "installed_sha256": "4ed5b88f1ed6adb150002e40e119712d2331736b5abf81412abf4ea18cdae0de",
       "existed": true,
       "backup_file": "files/game/usr/config.cfg",
       "original_sha256": "dcf7fd6cc1c020150229bcc9380faf148c2f7036d23283065e569d95fc5bc847"
     },
     {
       "destination": "game/usr/ui/mmain.sc",
-      "installed_sha256": "45c64189a74895e027633985e231f760816ab43a10fce38667099ce3c474be33",
+      "installed_sha256": "16e6632363d1c3cea7f31d340bde9af9c99d20ae5580ac552e0a7b860f9c6102",
       "existed": false,
       "backup_file": null,
       "original_sha256": null

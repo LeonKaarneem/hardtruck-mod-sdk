@@ -17,7 +17,7 @@ class WindowsCursorManifestAndRendererTests(ApplyFixture):
         self.assertEqual(mod.kind, "data")
         self.assertTrue(mod.setup["default"])
         self.assertEqual(mod.requires, ("config", "windows_cursor_input"))
-        self.assertEqual(mod.version, "0.3.6")
+        self.assertEqual(mod.version, "0.3.7")
         self.assertEqual([record.destination for record in mod.files], [WINDOWS_CURSOR_DESTINATION])
         self.assertEqual(
             mod.source_path(mod.files[0]).read_bytes(),

@@ -8,7 +8,7 @@ You must own a legal copy of the game. The modpack does not include the game, an
 
 ## Windows installation
 
-1. Extract `HardTruckModern-0.3.6.zip` completely and close the game.
+1. Extract `HardTruckModern-0.3.7.zip` completely and close the game.
 2. Run `Setup.bat` in the extracted folder.
 3. Choose **Install all** for the complete modpack, or **Choose components** to answer a prompt for each component.
 4. Setup checks Steam libraries, common Program Files/GOG locations, and previous installations. Confirm a detected folder, select one from the numbered list, or manually enter the folder containing `prism3d.exe`.
@@ -75,7 +75,7 @@ Use `./INSTALL.sh --yes "/path/to/game"` for unattended installation. The script
 
 The Linux path has no component selection or automatic uninstaller. Ordinary installation failures roll back earlier changes. After a catastrophic interruption, restore manually from the retained `installation.tsv` and `files/` backups.
 
-The built-in frame cap works with DX8 and OpenGL under Wine. Renderer-specific `gl_sync` or DX8 vsync settings remain optional.
+The built-in frame cap works with DX8 and OpenGL under Wine. The installed configuration turns on OpenGL vsync (`gl_sync`, shown in the game as Sync Every Frame); DX8 vsync remains the optional `dx8_vsync` component.
 
 ## Credits
 
